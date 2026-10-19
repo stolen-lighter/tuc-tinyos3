@@ -1,0 +1,58 @@
+digraph "util.h"
+{
+ // LATEX_PDF_SIZE
+  bgcolor="transparent";
+  edge [fontname=Helvetica,fontsize=10,labelfontname=Helvetica,labelfontsize=10];
+  node [fontname=Helvetica,fontsize=10,shape=box,height=0.2,width=0.4];
+  Node1 [id="Node000001",label="util.h",height=0.2,width=0.4,color="gray40", fillcolor="grey60", style="filled", fontcolor="black",tooltip="Tinyos utility code."];
+  Node1 -> Node2 [id="edge35_Node000001_Node000002",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node2 [id="Node000002",label="kernel_dev.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$kernel__dev_8h.html",tooltip="Device management."];
+  Node2 -> Node3 [id="edge36_Node000002_Node000003",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node3 [id="Node000003",label="kernel_dev.c",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$kernel__dev_8c_source.html",tooltip=" "];
+  Node2 -> Node4 [id="edge37_Node000002_Node000004",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node4 [id="Node000004",label="kernel_init.c",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$kernel__init_8c_source.html",tooltip=" "];
+  Node2 -> Node5 [id="edge38_Node000002_Node000005",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node5 [id="Node000005",label="kernel_streams.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$kernel__streams_8h.html",tooltip="Support for I/O streams."];
+  Node5 -> Node6 [id="edge39_Node000005_Node000006",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node6 [id="Node000006",label="console.c",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$console_8c_source.html",tooltip=" "];
+  Node5 -> Node3 [id="edge40_Node000005_Node000003",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node5 -> Node4 [id="edge41_Node000005_Node000004",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node5 -> Node7 [id="edge42_Node000005_Node000007",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node7 [id="Node000007",label="kernel_proc.c",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$kernel__proc_8c_source.html",tooltip=" "];
+  Node5 -> Node8 [id="edge43_Node000005_Node000008",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node8 [id="Node000008",label="kernel_streams.c",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$kernel__streams_8c_source.html",tooltip=" "];
+  Node1 -> Node9 [id="edge44_Node000001_Node000009",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node9 [id="Node000009",label="kernel_sched.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$kernel__sched_8h.html",tooltip="TinyOS kernel: The Scheduler API."];
+  Node9 -> Node10 [id="edge45_Node000009_Node000010",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node10 [id="Node000010",label="kernel_cc.c",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$kernel__cc_8c.html",tooltip="The implementation for concurrency control ."];
+  Node9 -> Node11 [id="edge46_Node000009_Node000011",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node11 [id="Node000011",label="kernel_cc.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$kernel__cc_8h.html",tooltip="Concurrency and preemption control API."];
+  Node11 -> Node10 [id="edge47_Node000011_Node000010",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node11 -> Node3 [id="edge48_Node000011_Node000003",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node11 -> Node7 [id="edge49_Node000011_Node000007",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node11 -> Node12 [id="edge50_Node000011_Node000012",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node12 [id="Node000012",label="kernel_sched.c",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$kernel__sched_8c_source.html",tooltip=" "];
+  Node11 -> Node8 [id="edge51_Node000011_Node000008",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node11 -> Node13 [id="edge52_Node000011_Node000013",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node13 [id="Node000013",label="kernel_sys.c",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$kernel__sys_8c_source.html",tooltip=" "];
+  Node9 -> Node3 [id="edge53_Node000009_Node000003",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node9 -> Node4 [id="edge54_Node000009_Node000004",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node9 -> Node14 [id="edge55_Node000009_Node000014",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node14 [id="Node000014",label="kernel_proc.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$kernel__proc_8h.html",tooltip="The process table and process management."];
+  Node14 -> Node10 [id="edge56_Node000014_Node000010",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node14 -> Node3 [id="edge57_Node000014_Node000003",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node14 -> Node4 [id="edge58_Node000014_Node000004",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node14 -> Node7 [id="edge59_Node000014_Node000007",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node14 -> Node12 [id="edge60_Node000014_Node000012",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node14 -> Node8 [id="edge61_Node000014_Node000008",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node14 -> Node15 [id="edge62_Node000014_Node000015",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node15 [id="Node000015",label="kernel_threads.c",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$kernel__threads_8c_source.html",tooltip=" "];
+  Node9 -> Node12 [id="edge63_Node000009_Node000012",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node9 -> Node8 [id="edge64_Node000009_Node000008",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node9 -> Node15 [id="edge65_Node000009_Node000015",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node8 [id="edge66_Node000001_Node000008",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node16 [id="edge67_Node000001_Node000016",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node16 [id="Node000016",label="tinyos_shell.c",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$tinyos__shell_8c_source.html",tooltip=" "];
+  Node1 -> Node17 [id="edge68_Node000001_Node000017",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node17 [id="Node000017",label="tinyoslib.c",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$tinyoslib_8c_source.html",tooltip=" "];
+}
