@@ -101,6 +101,15 @@ typedef struct thread_control_block {
 
 	PCB* owner_pcb; /**< @brief This is null for a free TCB */
 
+	/**
+	  @brief Process-level thread block.
+
+	  The scheduler does not interpret this pointer. It is NULL for the
+	  idle thread and for a TCB that has not been bound to a PTCB yet.
+	  The process layer clears it before the TCB is released.
+	*/
+	PTCB* ptcb;
+
 	cpu_context_t context; /**< @brief The thread context */
 	Thread_type type; /**< @brief The type of thread */
 	Thread_state state; /**< @brief The state of the thread */

@@ -16,7 +16,8 @@ Tid_t sys_CreateThread(Task task, int argl, void* args)
  */
 Tid_t sys_ThreadSelf()
 {
-	return (Tid_t) cur_thread();
+	PTCB* ptcb = cur_thread()->ptcb;
+	return ptcb == NULL ? NOTHREAD : (Tid_t) ptcb;
 }
 
 /**

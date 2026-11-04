@@ -1,5 +1,6 @@
 
 #include <assert.h>
+#include <stdlib.h>
 #include "kernel_cc.h"
 #include "kernel_proc.h"
 #include "kernel_streams.h"
@@ -43,6 +44,7 @@ static inline void initialize_PCB(PCB* pcb)
   rlnode_init(& pcb->exited_list, NULL);
   rlnode_init(& pcb->children_node, pcb);
   rlnode_init(& pcb->exited_node, pcb);
+  rlnode_init(& pcb->thread_list, NULL);
   pcb->child_exit = COND_INIT;
 }
 
@@ -85,6 +87,22 @@ PCB* acquire_PCB()
     pcb->pstate = ALIVE;
     pcb_freelist = pcb_freelist->parent;
     process_count++;
+
+    /*
+      Precondition: this PCB may be reused only after every thread of the
+      previous process has terminated. Ticket #1 meets it, because the
+      only thread is the main thread and it has exited before the PCB
+      returns to the free list.
+
+      Planned behavior for tickets #2–#3: keep the PCB off the free list
+      until that is true for every thread. An early WaitChild must not
+      recycle the PCB while siblings of the exiting thread are still
+      running. Only under this precondition are the PTCBs still linked
+      here exited and unjoined; release them so the new process does not
+      inherit their tids.
+    */
+    while(! is_rlist_empty(& pcb->thread_list))
+      release_PTCB(pcb->thread_list.next->ptcb);
   }
 
   return pcb;
@@ -99,6 +117,52 @@ void release_PCB(PCB* pcb)
   pcb->parent = pcb_freelist;
   pcb_freelist = pcb;
   process_count--;
+}
+
+
+/*
+  Must be called with the kernel lock held, via kernel_lock().
+  The internal kernel_mutex is not held across a system call.
+*/
+PTCB* acquire_PTCB(PCB* pcb, TCB* tcb)
+{
+  PTCB* ptcb = (PTCB*) malloc(sizeof(PTCB));
+  if(ptcb == NULL)
+    FATAL("Failed to allocate a PTCB");
+
+  ptcb->tcb = tcb;
+  ptcb->owner = pcb;
+  ptcb->exitval = 0;
+  ptcb->exited = 0;
+  ptcb->detached = 0;
+  ptcb->joiners = 0;
+  ptcb->exit_cv = COND_INIT;
+  rlnode_init(& ptcb->thread_node, ptcb);
+  rlist_push_front(& pcb->thread_list, & ptcb->thread_node);
+
+  tcb->ptcb = ptcb;
+  return ptcb;
+}
+
+
+/*
+  Must be called with the kernel lock held, via kernel_lock().
+  The internal kernel_mutex is not held across a system call.
+  The TCB may already have been released; only the back-pointer is cleared.
+*/
+void release_PTCB(PTCB* ptcb)
+{
+  rlist_remove(& ptcb->thread_node);
+
+  /* Non-NULL means the thread has not slept EXITED yet, so the TCB
+     is still allocated and the back-pointer may be cleared. */
+  if(ptcb->tcb != NULL) {
+    if(ptcb->tcb->ptcb == ptcb)
+      ptcb->tcb->ptcb = NULL;
+    ptcb->tcb = NULL;
+  }
+
+  free(ptcb);
 }
 
 
@@ -179,6 +243,9 @@ Pid_t sys_Exec(Task call, int argl, void* args)
    */
   if(call != NULL) {
     newproc->main_thread = spawn_thread(newproc, start_main_thread);
+    /* Bind the PTCB before wakeup, so the main thread never runs without one.
+       Planned behavior for tickets #2–#3: CreateThread will do the same. */
+    acquire_PTCB(newproc, newproc->main_thread);
     wakeup(newproc->main_thread);
   }
 
@@ -349,6 +416,29 @@ void sys_Exit(int exitval)
 
   /* Disconnect my main_thread */
   curproc->main_thread = NULL;
+
+  /*
+    Implemented now: this thread is leaving the scheduler. Drop the
+    PTCB↔TCB link while the TCB is still alive, record the exit, and
+    broadcast exit_cv. ThreadJoin is still a stub, so nobody waits.
+
+    The PTCB stays on thread_list. This exit does not free it: a joinable
+    thread that nobody has joined must remain joinable. Planned behavior
+    for tickets #2–#3 releases it only when the thread has exited
+    detached and joiners is zero, when a join has succeeded and every
+    other joiner has finished returning, or when this process is finally
+    cleaned up after every thread has terminated. Until those calls
+    exist, acquire_PCB releases a leftover PTCB only when the PCB is
+    reused under that cleanup precondition.
+   */
+  PTCB* self = cur_thread()->ptcb;
+  if(self != NULL) {
+    self->exitval = exitval;
+    self->exited = 1;
+    self->tcb = NULL;
+    kernel_broadcast(& self->exit_cv);
+    cur_thread()->ptcb = NULL;
+  }
 
   /* Now, mark the process as exited. */
   curproc->pstate = ZOMBIE;
