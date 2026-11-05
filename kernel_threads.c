@@ -70,7 +70,13 @@ int sys_ThreadJoin(Tid_t tid, int* exitval)
   */
 int sys_ThreadDetach(Tid_t tid)
 {
-	return -1;
+        PTCB* ptcb = (PTCB*)tid;
+
+        if (ptcb == NULL)
+                return -1;
+
+        ptcb->detached = 1;
+        return 0;
 }
 
 /**
