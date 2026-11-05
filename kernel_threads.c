@@ -20,7 +20,7 @@ Tid_t sys_CreateThread(Task task, int argl, void* args)
         ptcb->task = task;
         ptcb->argl = argl;
         ptcb->exited = 0;
-        ptcb->detac hed = 0;
+        ptcb->detached = 0;
 
         wakeup(new_tcb);
         return (Tid_t) ptcb;
@@ -33,7 +33,7 @@ void start_process_thread()
         void* args = CURTHREAD->ptcb->args;
 
         int return_value = call(argl, args);
-        ThreadExit(return_value;)
+        ThreadExit(return_value);
 }
 
 /**
