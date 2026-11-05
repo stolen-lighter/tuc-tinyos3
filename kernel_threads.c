@@ -84,14 +84,14 @@ int sys_ThreadDetach(Tid_t tid)
   */
 void sys_ThreadExit(int exitval) {
     PCB *curproc = CURPROC;
-    PTCB *ptcb = CURTHREAD->ptcb;[cite: 1]
+    PTCB *ptcb = CURTHREAD->ptcb;
 
-    ptcb->exitval = exitval;[cite: 1]
-    ptcb->exited = 1;[cite: 1]
+    ptcb->exitval = exitval;
+    ptcb->exited = 1;
 
-    kernel_broadcast(&ptcb->exit_cv);[cite: 1]
+    kernel_broadcast(&ptcb->exit_cv);
 
-    curproc->thread_count--;[cite: 1]
+    curproc->thread_count--;
 
     if (curproc->thread_count == 0) {
 
@@ -133,5 +133,5 @@ void sys_ThreadExit(int exitval) {
         curproc->pstate = ZOMBIE;
     }
 
-    kernel_sleep(EXITED, SCHED_USER);[cite: 1]
+    kernel_sleep(EXITED, SCHED_USER);
 }

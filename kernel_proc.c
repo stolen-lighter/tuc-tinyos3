@@ -288,7 +288,7 @@ Pid_t sys_WaitChild(Pid_t cpid, int* status)
 void sys_Exit(int exitval)
 {
         CURPROC->exitval = exitval;
-        sys_ThreadEXIT(exitval);
+        sys_ThreadExit(exitval);
 }
 
 
