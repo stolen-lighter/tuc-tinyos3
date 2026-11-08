@@ -10,17 +10,13 @@ Tid_t sys_CreateThread(Task task, int argl, void* args)
 {
         TCB* new_tcb = spawn_thread(CURPROC, start_process_thread);
 
-        PTCB* ptcb = acquire_ptcb();
-
-        ptcb->tcb = new_tcb;
-
-        rlist_push_back(&CURPROC->threads, &ptcb->ptcb_list_node);
-        CURPROC->thread_count++;
+        PTCB* ptcb = acquire_ptcb(CURPROC, new_tcb);
 
         ptcb->task = task;
         ptcb->argl = argl;
-        ptcb->exited = 0;
-        ptcb->detac hed = 0;
+        ptcb->args = args;
+
+        CURPROC->thread_count++;
 
         wakeup(new_tcb);
         return (Tid_t) ptcb;
@@ -33,7 +29,7 @@ void start_process_thread()
         void* args = CURTHREAD->ptcb->args;
 
         int return_value = call(argl, args);
-        ThreadExit(return_value;)
+        ThreadExit(return_value);
 }
 
 /**
