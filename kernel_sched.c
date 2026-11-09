@@ -36,6 +36,10 @@ CCB cctx[MAX_CORES];
 */
 #define CURTHREAD (CURCORE.current_thread)
 
+static int yield_counter = 0;
+#define BOOST_INTERVAL 100 /* N calls of yield() to boost threads */
+
+
 
 /*
 	This can be used in the preemptive context to
@@ -166,6 +170,7 @@ TCB* spawn_thread(PCB* pcb, void (*func)())
 	tcb->wakeup_time = NO_TIMEOUT;
 	rlnode_init(&tcb->sched_node, tcb); /* Intrusive list node */
 
+        tcb->priority = PRIORITY_QUEUES - 1;
 	tcb->its = QUANTUM;
 	tcb->rts = QUANTUM;
 	tcb->last_cause = SCHED_IDLE;
@@ -328,7 +333,7 @@ static TCB* sched_queue_select(TCB* current)
         TCB *next_thread = NULL;
 
         /*Scan from highest priority to lowest */
-        for (int i = 0; i < PRIORITY_QUEUES; i++){
+        for (int i = PRIORITY_QUEUES - 1; i >= 0; i--){
                 if (!is_rlist_empty(&SCHED[i])) {
                         rlnode* sel = rlist_pop_front(&SCHED[i]);
                         next_thread = sel->tcb;
