@@ -225,7 +225,7 @@ void release_TCB(TCB* tcb)
   Both of these structures are protected by @c sched_spinlock.
 */
 
-rlnode SCHED; /* The scheduler queue */
+rlnode SCHED[PRIORITY_QUEUES]; /* The scheduler queue */
 rlnode TIMEOUT_LIST; /* The list of threads with a timeout */
 Mutex sched_spinlock = MUTEX_INIT; /* spinlock for scheduler queue */
 
@@ -521,7 +521,9 @@ static void idle_thread()
  */
 void initialize_scheduler()
 {
-	rlnode_init(&SCHED, NULL);
+        for (int i = 0; i < PRIORITY_QUEUES; i ++)
+                rlnode_init(&SCHED[i], NULL);
+
 	rlnode_init(&TIMEOUT_LIST, NULL);
 }
 
