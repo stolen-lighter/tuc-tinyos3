@@ -267,11 +267,10 @@ static void sched_register_timeout(TCB* tcb, TimerDuration timeout)
 */
 static void sched_queue_add(TCB* tcb)
 {
-	/* Insert at the end of the scheduling list */
-	rlist_push_back(&SCHED, &tcb->sched_node);
+        /* Insert at the end of the specific priority */
+        rlist_push_back(&SCHED[tcb->priority], &tcb->sched_node);
 
-	/* Restart possibly halted cores */
-	cpu_core_restart_one();
+        cpu_core_restart_one();
 }
 
 /*
@@ -326,17 +325,21 @@ static void sched_wakeup_expired_timeouts()
 */
 static TCB* sched_queue_select(TCB* current)
 {
-	/* Get the head of the SCHED list */
-	rlnode* sel = rlist_pop_front(&SCHED);
+        TCB *next_thread = NULL;
 
-	TCB* next_thread = sel->tcb; /* When the list is empty, this is NULL */
+        /*Scan from highest priority to lowest */
+        for (int i = 0; i < PRIORITY_QUEUES; i++){
+                if (!is_rlist_empty(&SCHED[i])) {
+                        rlnode* sel = rlist_pop_front(&SCHED[i]);
+                        next_thread = sel->tcb;
+                        break;
+                }
+        }
 
-	if (next_thread == NULL)
-		next_thread = (current->state == READY) ? current : &CURCORE.idle_thread;
-
-	next_thread->its = QUANTUM;
-
-	return next_thread;
+        if (next_thread == NULL)
+                next_thread = (current->state == READY) ? current : &CURCORE.idle_thread;
+        next_thread->its = QUANTUM;
+        return next_thread;
 }
 
 /*
