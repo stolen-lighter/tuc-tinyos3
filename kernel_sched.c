@@ -13,7 +13,7 @@
 
 
 /********************************************
-	
+
 	Core table and CCB-related declarations.
 
  *********************************************/
@@ -22,14 +22,14 @@
 CCB cctx[MAX_CORES];
 
 
-/* 
-	The current core's CCB. This must only be used in a 
+/*
+	The current core's CCB. This must only be used in a
 	non-preemtpive context.
  */
 #define CURCORE (cctx[cpu_core_id])
 
-/* 
-	The current thread. This is a pointer to the TCB of the thread 
+/*
+	The current thread. This is a pointer to the TCB of the thread
 	currently executing on this core.
 
 	This must only be used in non-preemptive context.
@@ -429,7 +429,7 @@ void yield(enum SCHED_CAUSE cause)
                         /* Thread used full time slice - decrease priority */
                         if (current->priority > 0)
                                 current->priority--;
-                } 
+                }
                 else if (cause == SCHED_IO) {
                         /* Interactive thread yielded early - increase priority */
                         if (current->priority < PRIORITY_QUEUES - 1)
