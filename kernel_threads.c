@@ -3,6 +3,16 @@
 #include "kernel_sched.h"
 #include "kernel_proc.h"
 
+void start_process_thread()
+{
+        PTCB* ptcb = cur_thread()->ptcb
+        Task call = ptcb->task;
+        int argl = ptcb->argl;
+        void* args = ptcb->args;
+
+        int return_value = call(argl, args);
+        ThreadExit(return_value);
+}
 /** 
   @brief Create a new thread in the current process.
   */
@@ -22,22 +32,13 @@ Tid_t sys_CreateThread(Task task, int argl, void* args)
         return (Tid_t) ptcb;
 }
 
-void start_process_thread()
-{
-        Task call = CURTHREAD->ptcb->task;
-        int argl = CURTHREAD->ptcb->argl;
-        void* args = CURTHREAD->ptcb->args;
-
-        int return_value = call(argl, args);
-        ThreadExit(return_value);
-}
 
 /**
   @brief Return the Tid of the current thread.
  */
 Tid_t sys_ThreadSelf()
 {
-        PTCB* ptcb = CURTHREAD->ptcb;
+        PTCB* ptcb = cur_thread()->ptcb;
         if (ptcb == NULL)
                 return NOTHREAD;
 
