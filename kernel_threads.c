@@ -37,7 +37,11 @@ void start_process_thread()
  */
 Tid_t sys_ThreadSelf()
 {
-	return (Tid_t) CURTHREAD->ptcb;
+        PTCB* ptcb = CURTHREAD->ptcb;
+        if (ptcb == NULL)
+                return NOTHREAD;
+
+	return (Tid_t) ptcb;
 }
 
 /**
