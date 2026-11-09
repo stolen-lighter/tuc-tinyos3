@@ -117,6 +117,7 @@ typedef struct thread_control_block {
 	enum SCHED_CAUSE curr_cause; /**< @brief The endcause for the current time-slice */
 	enum SCHED_CAUSE last_cause; /**< @brief The endcause for the last time-slice */
 
+        int priority; /**< @brief The current priority level of the thread */
 #ifndef NVALGRIND
 	unsigned valgrind_stack_id; /**< @brief Valgrind helper for stacks. 
 
@@ -278,6 +279,11 @@ void initialize_scheduler(void);
   */
 #define QUANTUM (10000L)
 
+/**
+        @brief Priotity Queues
+        This is the number of priority queues for the MLFQ scheduler
+ */
+#define PRIORITY_QUEUES 4
 /** @} */
 
 #endif
