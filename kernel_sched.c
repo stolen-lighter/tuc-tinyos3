@@ -413,47 +413,83 @@ void sleep_releasing(Thread_state state, Mutex* mx, enum SCHED_CAUSE cause,
 
 void yield(enum SCHED_CAUSE cause)
 {
-	/* Reset the timer, so that we are not interrupted by ALARM */
-	TimerDuration remaining = bios_cancel_timer();
+        /* Reset the timer, so that we are not interrupted by ALARM */
+        TimerDuration remaining = bios_cancel_timer();
 
-	/* We must stop preemption but save it! */
-	int preempt = preempt_off;
+        /* We must stop preemption but save it! */
+        int preempt = preempt_off;
 
-	TCB* current = CURTHREAD; /* Make a local copy of current process, for speed */
+        TCB* current = CURTHREAD; /* Make a local copy of current process, for speed */
 
-	Mutex_Lock(&sched_spinlock);
+        Mutex_Lock(&sched_spinlock);
 
-	/* Update CURTHREAD state */
-	if (current->state == RUNNING)
-		current->state = READY;
+        /* 1. Dynamic Priority Adjustment */
+        if (current->type != IDLE_THREAD) {
+                if (cause == SCHED_QUANTUM) {
+                        /* Thread used full time slice - decrease priority */
+                        if (current->priority > 0)
+                                current->priority--;
+                } 
+                else if (cause == SCHED_IO) {
+                        /* Interactive thread yielded early - increase priority */
+                        if (current->priority < PRIORITY_QUEUES - 1)
+                                current->priority++;
+                }
+                else if (cause == SCHED_MUTEX) {
+                        /* Priority inversion mitigation: decrease priority */
+                        if (current->curr_cause == SCHED_MUTEX && current->last_cause == SCHED_MUTEX) {
+                                if (current->priority > 0)
+                                        current->priority--;
+                        }
+                }
+        }
 
-	/* Update CURTHREAD scheduler data */
-	current->rts = remaining;
-	current->last_cause = current->curr_cause;
-	current->curr_cause = cause;
+        /* 2. Priority Boost (Starvation mitigation) */
+        yield_counter++;
+        if (yield_counter >= BOOST_INTERVAL) {
+                yield_counter = 0;
 
-	/* Wake up threads whose sleep timeout has expired */
-	sched_wakeup_expired_timeouts();
+                /* Gradually transfer threads to the next higher queue */
+                for (int i = PRIORITY_QUEUES - 2; i >= 0; i--) {
+                        while (!is_rlist_empty(&SCHED[i])) {
+                                rlnode* node = rlist_pop_front(&SCHED[i]);
+                                node->tcb->priority = i + 1;
+                                rlist_push_back(&SCHED[i + 1], node);
+                        }
+                }
+        }
 
-	/* Get next */
-	TCB* next = sched_queue_select(current);
-	assert(next != NULL);
+        /* Update CURTHREAD state */
+        if (current->state == RUNNING)
+                current->state = READY;
 
-	/* Save the current TCB for the gain phase */
-	CURCORE.previous_thread = current;
+        /* Update CURTHREAD scheduler data */
+        current->rts = remaining;
+        current->last_cause = current->curr_cause;
+        current->curr_cause = cause;
 
-	Mutex_Unlock(&sched_spinlock);
+        /* Wake up threads whose sleep timeout has expired */
+        sched_wakeup_expired_timeouts();
 
-	/* Switch contexts */
-	if (current != next) {
-		CURTHREAD = next;
-		cpu_swap_context(&current->context, &next->context);
-	}
+        /* Get next */
+        TCB* next = sched_queue_select(current);
+        assert(next != NULL);
 
-	/* This is where we get after we are switched back on! A long time
-	   may have passed. Start a new timeslice...
-	  */
-	gain(preempt);
+        /* Save the current TCB for the gain phase */
+        CURCORE.previous_thread = current;
+
+        Mutex_Unlock(&sched_spinlock);
+
+        /* Switch contexts */
+        if (current != next) {
+                CURTHREAD = next;
+                cpu_swap_context(&current->context, &next->context);
+        }
+
+        /* This is where we get after we are switched back on! A long time
+           may have passed. Start a new timeslice...
+           */
+        gain(preempt);
 }
 
 /*
