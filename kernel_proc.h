@@ -97,7 +97,6 @@ typedef struct process_thread_control_block {
 
   TCB* tcb;               /**< @brief Scheduler half. NULL once sys_Exit has dropped the link. */
   Task task;
-  PCB* owner;             /**< @brief Process that owns this thread. */
 
   int exitval;            /**< @brief Stored by sys_Exit. ThreadExit will store it too
                                (planned behavior for tickets #2–#3). */
