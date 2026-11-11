@@ -97,14 +97,14 @@ typedef struct process_thread_control_block {
 
   TCB* tcb;               /**< @brief Scheduler half. NULL once sys_Exit has dropped the link. */
   Task task;
-
+  int argl;
+  void *args;
   int exitval;            /**< @brief Stored by sys_Exit. ThreadExit will store it too
                                (planned behavior for tickets #2–#3). */
   int exited;             /**< @brief Set by sys_Exit. ThreadExit will set it too
                                (planned behavior for tickets #2–#3). */
   int detached;           /**< @brief Planned behavior for tickets #2–#3.
                                Stays zero today. ThreadDetach sets it before exit. */
-
   /**
     @brief Joiners still inside ThreadJoin on this PTCB.
 
