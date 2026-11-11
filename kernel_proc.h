@@ -106,25 +106,7 @@ typedef struct process_thread_control_block {
   int detached;           /**< @brief Planned behavior for tickets #2–#3.
                                Stays zero today. ThreadDetach sets it before exit. */
   CondVar exit_cv;
-  /**
-    @brief Joiners still inside ThreadJoin on this PTCB.
 
-    Planned behavior for tickets #2–#3. @c ThreadJoin is a stub, so this
-    stays zero.
-
-    Counts every admitted joiner that has not finished returning yet:
-    those that will succeed after exit, and those that will fail after a
-    detach. Incremented when a joiner is admitted (it will wait, or the
-    thread has already exited and no join has succeeded yet). Decremented
-    after that joiner has either read @c exitval or observed detach and
-    is about to return. Every joiner already blocked at exit time must
-    succeed, unless the thread was detached; those joiners fail.
-    A new @c ThreadJoin that starts after one successful join
-    has returned fails, even while this count is still non-zero. The
-    PTCB is not released while this count is non-zero. Reaching zero
-    does not release a joinable exited thread that nobody has joined.
-  */
-  int joiners;
   int refcount;
   rlnode ptcb_list_node;     /**< @brief Intrusive node for @c PCB::thread_list */
 
