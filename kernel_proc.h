@@ -145,7 +145,6 @@ typedef struct process_thread_control_block {
  */
 typedef struct process_control_block {
   pid_state  pstate;      /**< @brief The pid state for this PCB */
-
   PCB* parent;            /**< @brief Parent's pcb. */
   int exitval;            /**< @brief The exit value of the process */
 
@@ -153,8 +152,6 @@ typedef struct process_control_block {
   Task main_task;         /**< @brief The main thread's function */
   int argl;               /**< @brief The main thread's argument length */
   void* args;             /**< @brief The main thread's argument string */
-
-  rlnode thread_list;     /**< @brief PTCBs of this process, including the main thread */
 
   rlnode children_list;   /**< @brief List of children */
   rlnode exited_list;     /**< @brief List of exited children */
@@ -170,6 +167,8 @@ typedef struct process_control_block {
 
   FCB* FIDT[MAX_FILEID];  /**< @brief The fileid table of the process */
 
+  rlnode ptcb_list;
+  int thread_count
 } PCB;
 
 
