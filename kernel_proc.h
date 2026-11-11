@@ -105,6 +105,7 @@ typedef struct process_thread_control_block {
                                (planned behavior for tickets #2–#3). */
   int detached;           /**< @brief Planned behavior for tickets #2–#3.
                                Stays zero today. ThreadDetach sets it before exit. */
+  CondVar exit_cv;
   /**
     @brief Joiners still inside ThreadJoin on this PTCB.
 
@@ -124,8 +125,8 @@ typedef struct process_thread_control_block {
     does not release a joinable exited thread that nobody has joined.
   */
   int joiners;
-
-  rlnode thread_node;     /**< @brief Intrusive node for @c PCB::thread_list */
+  int refcount;
+  rlnode ptcb_list_node;     /**< @brief Intrusive node for @c PCB::thread_list */
 
   /**
     @brief Wait point for ThreadJoin.
@@ -134,8 +135,6 @@ typedef struct process_thread_control_block {
     @c ThreadJoin waits here, and @c ThreadDetach broadcasts it so
     blocked joiners fail. Nobody waits today.
   */
-  CondVar exit_cv;
-
 } PTCB;
 
 
