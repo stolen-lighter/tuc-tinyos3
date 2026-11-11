@@ -101,8 +101,8 @@ PCB* acquire_PCB()
       here exited and unjoined; release them so the new process does not
       inherit their tids.
     */
-    while(! is_rlist_empty(& pcb->thread_list))
-      release_PTCB(pcb->thread_list.next->ptcb);
+    while(! is_rlist_empty(& pcb->ptcb_list))
+      release_PTCB(pcb->ptcb_list.next->ptcb);
   }
 
   return pcb;
@@ -137,8 +137,8 @@ PTCB* acquire_PTCB(PCB* pcb, TCB* tcb)
   ptcb->detached = 0;
   ptcb->joiners = 0;
   ptcb->exit_cv = COND_INIT;
-  rlnode_init(& ptcb->thread_node, ptcb);
-  rlist_push_front(& pcb->thread_list, & ptcb->thread_node);
+  rlnode_init(& ptcb->ptcb_list_node, ptcb);
+  rlist_push_front(& pcb->ptcb_list, & ptcb->ptcb_list_node);
 
   tcb->ptcb = ptcb;
   return ptcb;
@@ -152,7 +152,7 @@ PTCB* acquire_PTCB(PCB* pcb, TCB* tcb)
 */
 void release_PTCB(PTCB* ptcb)
 {
-  rlist_remove(& ptcb->thread_node);
+  rlist_remove(& ptcb->ptcb_list_node);
 
   /* Non-NULL means the thread has not slept EXITED yet, so the TCB
      is still allocated and the back-pointer may be cleared. */
