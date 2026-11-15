@@ -1,8 +1,8 @@
 # Ticket 1 PTCB and process thread linking
 
-Implements the process-level thread metadata and PCB–PTCB–TCB links needed
-for multithreaded processes. The main thread now receives a PTCB before it
-can run, and `ThreadSelf()` returns its PTCB-based identifier.
+Gives every process thread a process-level control block and links it to
+its PCB and scheduler TCB. The main thread's PTCB holds the task and the
+process-owned arguments, and `start_main_thread` runs those values.
 
 Related issue: [#1](https://github.com/stolen-lighter/tuc-tinyos3/issues/1)
 
@@ -12,63 +12,104 @@ Branch: `feature/1-ptcb-process-linking`
 
 ### Process thread metadata
 
-Added `process_thread_control_block` (`PTCB`) in `kernel_proc.h`, with:
+`process_thread_control_block` (`PTCB`) in `kernel_proc.h` contains:
 
-- Links to the owning PCB and scheduler TCB.
-- Exit status and an exited flag.
-- A detached flag and joiner counter for the upcoming lifecycle API.
-- An intrusive list node and an exit condition variable.
+- `tcb`, the scheduler half of the thread.
+- `task`, `argl`, and `args`.
+- `exitval`, `exited`, `detached`, and `exit_cv`, present for ticket #3 and unused by this ticket.
+- `refcount`, set to 1 while the thread is alive.
+- `ptcb_list_node`, the intrusive node on the process list.
 
-The PTCB is separate from the TCB because the scheduler can reclaim a
-terminated thread's TCB before another thread retrieves its exit status.
+The PTCB is separate from the TCB. Ticket #3 needs the PTCB after the
+scheduler has freed the TCB.
 
-Added `PCB::thread_list` and `TCB::ptcb`. Updated `util.h` with a PTCB
-forward declaration and a PTCB pointer in the `rlnode` union.
+`PCB` gains `ptcb_list` and `thread_count`. `TCB` gains `ptcb`.
+`util.h` adds a PTCB forward declaration and a `PTCB*` member in the
+`rlnode` union.
 
-### Allocation and cleanup
+There is no `owner` field and no `joiners` field. The process list is
+`ptcb_list`, not `thread_list`.
 
-Added `acquire_PTCB()` to initialize metadata, insert the PTCB into the
-process thread list, and establish the TCB back-pointer.
+### Allocation
 
-Added `release_PTCB()` to unlink and free the PTCB, clearing the TCB
-back-pointer when a valid TCB is still attached. These helpers require
-the kernel lock obtained through `kernel_lock()`, not a directly held
-internal `kernel_mutex`.
+`acquire_PTCB()` allocates a PTCB, zeroes the exit flags, sets
+`refcount` to 1, links `ptcb_list_node` into `pcb->ptcb_list`, and stores
+the pointer in `tcb->ptcb`. It does not increment `thread_count`. Ticket
+#2's `CreateThread` already does that increment itself after
+`acquire_PTCB`, and it fills `task`, `argl`, and `args` afterwards.
 
-`acquire_PCB()` releases leftover PTCBs before reusing a PCB. Reuse requires
-all threads of the previous process to have terminated. The full
-multithreaded enforcement of this requirement belongs to tickets #2–#3.
+`initialize_PCB()` sets `thread_count` to 0. `acquire_PCB()` sets it to 0
+again, so a reused PCB does not keep the previous process's count.
 
-### Main thread creation
+`release_PTCB()` unlinks and frees a PTCB. This ticket does not call it.
 
-`sys_Exec()` attaches the main thread's PTCB between `spawn_thread()` and
-`wakeup()`:
+### Main thread
+
+`sys_Exec()` still copies `args` into storage owned by the new PCB.
+`Exec(NULL)` creates no thread and no PTCB, and leaves `thread_count` at 0.
+For any other task, after `spawn_thread` and before `wakeup`:
 
 ```c
-newproc->main_thread = spawn_thread(newproc, start_main_thread);
-acquire_PTCB(newproc, newproc->main_thread);
-wakeup(newproc->main_thread);
+PTCB* ptcb = acquire_PTCB(newproc, newproc->main_thread);
+ptcb->task = call;
+ptcb->argl = newproc->argl;
+ptcb->args = newproc->args;
+newproc->thread_count++;
 ```
 
-All links are initialized before another core can execute the thread.
-`Exec(NULL)` creates no thread and therefore no PTCB. Normal TCB creation
-and idle thread initialization set `ptcb` to `NULL` before attachment.
+`start_main_thread` reads `task`, `argl`, and `args` from
+`cur_thread()->ptcb`, calls the task, and then calls `Exit`. The PCB
+fields `main_task`, `argl`, and `args` stay as they were. `sys_Exit`
+still frees the process-owned argument block.
 
-### Thread identity and exit bookkeeping
+`thread_count` is 1 for a live single-threaded process. That matches
+ticket #2, which increments the same counter for each extra thread, and
+ticket #3, which decrements it in `ThreadExit` and runs process cleanup
+when the count reaches 0.
 
-`sys_ThreadSelf()` returns the current PTCB address cast to `Tid_t`, or
-`NOTHREAD` when no PTCB is attached.
+### Left on the base implementation
 
-`sys_Exit()` records the exit value in the PTCB, sets `exited`, clears both
-PTCB–TCB links, and broadcasts `exit_cv` before leaving the scheduler.
-The PTCB remains on the process list for later reclamation.
+`sys_ThreadSelf()` is the base call. It returns `(Tid_t) cur_thread()`.
+Ticket #2 implements the PTCB identifier.
 
-### Documentation
+`sys_Exit()` is the base single-thread exit. It does not write the PTCB,
+clear `tcb->ptcb`, or broadcast `exit_cv`.
 
-The source comments distinguish implemented behavior from the planned
-Join, Detach and ThreadExit behavior. They describe why outstanding
-joiners must keep a PTCB alive, and why an exited, unjoined, joinable
-thread must retain its result for a later join.
+`acquire_PCB()` does not walk `ptcb_list`.
+
+## Dependency on ticket #3
+
+Safe reclamation depends on ticket #3. This ticket does not free a PTCB
+when its thread exits.
+
+`kernel_sleep(EXITED)` leads to `release_TCB()`, which frees the TCB.
+Nothing clears `PTCB::tcb` first, so that pointer is stale after exit.
+The PTCB stays on `ptcb_list` and `refcount` stays 1. `thread_count`
+stays 1 until `acquire_PCB()` reuses the PCB and sets the count back to 0.
+
+A later `Exec` of a reused PCB therefore pushes a new PTCB onto a list
+that still holds the previous one. Each process creation and exit leaks
+one PTCB. Ticket #1 does not sweep those blocks: the review asked to keep
+exit bookkeeping out of `sys_Exit` and to leave `acquire_PCB()` without a
+PTCB cleanup loop. The loop that used to free them also depended on
+`sys_Exit` clearing `PTCB::tcb` before the TCB was freed.
+
+Ticket #3's `ThreadExit` has to, before the PCB returns to the free list:
+
+- store `exitval` and set `exited`;
+- clear both directions of the PTCB–TCB link while the TCB is still allocated;
+- decrement `refcount` and `thread_count`;
+- call `release_PTCB()` when no joiner still needs the block;
+- run the process cleanup that `sys_Exit` does today when `thread_count` reaches 0.
+
+Until that lands, do not walk `ptcb_list` of a reused PCB and dereference
+`PTCB::tcb`.
+
+Ticket #2 is compatible with the fields this ticket initializes.
+`CreateThread` on that branch calls `acquire_PTCB(CURPROC, new_tcb)`,
+then sets `task`, `argl`, and `args`, then increments `thread_count`.
+It does not write `refcount`, so the value 1 from `acquire_PTCB` remains.
+Its `ThreadSelf` belongs in that branch, not here.
 
 ## Files changed
 
@@ -76,14 +117,18 @@ thread must retain its result for a later join.
 - `kernel_proc.c`
 - `kernel_sched.h`
 - `kernel_sched.c`
-- `kernel_threads.c`
 - `util.h`
+- `docs/ticket-1-ptcb.md`
+
+`kernel_threads.c` matches `dev`.
 
 ## Validation
 
-Validated on 2 November 2026 using Ubuntu 24.04.3 LTS on WSL2, with kernel
-`5.15.167.4-microsoft-standard-WSL2`. The repository was built on the Linux
-filesystem with GCC and make.
+Validated on 15 November 2026 on Ubuntu WSL2, kernel
+`5.15.167.4-microsoft-standard-WSL2`. `G:` is a Google Drive volume and is
+not mounted in WSL, so the worktree sources were copied to
+`/home/jkara/tuc-tinyos3-pr6` and built there. Valgrind headers are not
+installed, so the build defined `NVALGRIND`.
 
 ```bash
 make
@@ -91,40 +136,18 @@ make
 ./validate_api -c 1,2,4 -t 0,1,2 basic_tests
 ```
 
-- **Build:** passed. The linker reported an executable-stack warning for
-  `validate_api.o`.
-- **Utility tests:** passed with no failures.
-- **Basic API tests:** the suite reported `tests=31, failed=0` across the
-  configured nine combinations of core and terminal counts. Tests requiring
-  terminals were skipped in zero-terminal configurations.
-- **Additional PTCB smoke check:** passed with 1, 2 and 4 cores. A temporary
-  standalone harness checked stable, nonzero `ThreadSelf()` identifiers,
-  distinct identifiers for a parent and its live child, and expected exit
-  status through 128 sequential `Exec()` / `WaitChild()` cycles per run
-  (384 child lifecycles total).
-- **Diff whitespace check:** `git diff --check` passed.
+- **Build:** passed, no compiler warnings. The linker reported the usual
+  executable-stack warning for `validate_api.o`.
+- **`./test_util`:** exit 0. `rlist_tests` completed `tests=7, failed=0`,
+  and `all_tests` completed `tests=2, failed=0`.
+- **`basic_tests`:** exit 0. The suite completed `tests=31, failed=0` for
+  cores 1, 2 and 4 and terminals 0, 1 and 2. Terminal tests were skipped
+  when no terminal was configured.
+- **`Exec` and `WaitChild`:** `test_exec_copies_arguments`,
+  `test_exec_getpid_wait`, `test_exit_returns_status` and
+  `test_main_return_returns_status` passed in all nine configurations.
+  The child runs the task, sees the copied arguments, and `WaitChild`
+  returns that exit status.
 
-The smoke harness was external to the repository and is not part of the
-committed test suite. It did not test `CreateThread()`, concurrent joins,
-detach, or memory leak freedom.
-
-`test_threadself` is defined in `validate_api.c` but is not registered in
-the test suites in this snapshot. Invoking it by name returned
-`Unknown test`; it is not counted as a passing test. The standalone smoke
-check was used instead.
-
-## Scope and remaining work
-
-This change establishes the metadata and linking foundation. It does not
-complete multithreaded process support:
-
-- `CreateThread`, `ThreadJoin`, `ThreadDetach` and `ThreadExit` remain stubs.
-- Per-thread task/argument storage and active-thread accounting remain to
-  be added.
-- Final process cleanup still follows the original single-threaded path.
-- Join admission and safe reclamation under concurrent join/detach require
-  implementation and focused tests in tickets #2–#3.
-- MLFQ, pipes, sockets and `OpenInfo` are outside this change.
-
-Valgrind validation was not run. Passing the basic tests and smoke check
-does not establish the correctness of the future multithreaded lifecycle.
+These tests do not free PTCBs and do not check `refcount` or
+`thread_count`. The leak described above is still present.

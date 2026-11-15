@@ -33,90 +33,28 @@ typedef enum pid_state_e {
 /**
   @brief Process Thread Control Block.
 
-  One PTCB is the process-level identity of one thread. A @c Tid_t is the
-  address of a PTCB; @c NOTHREAD is not a PTCB. The scheduler's @c TCB is a
-  different object: it lives from @c spawn_thread until the thread sleeps
-  in the @c EXITED state and the scheduler releases it. After that the TCB
-  must not be touched.
+  One PTCB is the process-level identity of one thread. The scheduler
+  TCB is a separate object. This ticket creates a PTCB for the main
+  thread in @c sys_Exec, stores its task and arguments, and links it
+  into @c PCB::ptcb_list before @c wakeup. @c Exec(NULL) creates none.
 
-  Implemented in this ticket:
-
-  - @c acquire_PTCB allocates a joinable PTCB (@c detached == 0,
-    @c exited == 0, @c joiners == 0), links it into @c PCB::thread_list,
-    and stores it in @c TCB::ptcb.
-  - @c Exec does this for the main thread, before @c wakeup. @c Exec(NULL),
-    the idle process, creates no PTCB.
-  - @c sys_Exit stores @c exitval, sets @c exited, clears the PTCB↔TCB
-    link while the TCB is still alive, and broadcasts @c exit_cv.
-    @c ThreadJoin does not wait yet, so that broadcast has no waiters.
-  - @c release_PTCB unlinks a PTCB and frees it. @c acquire_PCB does this
-    for PTCBs still linked to a PCB that is about to be reused. Reuse is
-    legal only after every thread of the previous process has terminated.
-
-  Planned behavior for tickets #2–#3:
-
+  @c refcount starts at 1 because the live thread holds one reference.
   @c CreateThread, @c ThreadJoin, @c ThreadDetach and @c ThreadExit are
-  still empty. Nothing below runs today. @c CreateThread will allocate a
-  PTCB the same way @c Exec does for the main thread, and @c ThreadExit
-  will do the same bookkeeping @c sys_Exit does now. The main thread is
-  not special: another thread of the same process must be able to join
-  or detach it.
-
-  - @c ThreadJoin waits on @c exit_cv until the target exits. The tid must
-    name a thread of the same process. Joining the caller, an unknown tid,
-    or a detached thread fails.
-  - Joiners already blocked in @c ThreadJoin when the target exits all
-    complete successfully and read the same @c exitval, provided the
-    thread has not been detached. @c joiners counts
-    every admitted joiner still inside @c ThreadJoin, whether that call
-    will succeed or fail after a detach. While the count is non-zero
-    the PTCB stays allocated.
-  - After one join has returned success, a new @c ThreadJoin on that tid
-    fails. A PTCB that is still allocated only so the rest of the blocked
-    joiners can finish does not accept a new joiner. A later call succeeds
-    only if the tid was recycled for a new thread.
-  - A join that arrives after the thread has exited, and before any join
-    of that thread has succeeded, still succeeds. That is the first join,
-    not a call after a successful one.
-  - @c ThreadDetach is legal only before exit and is idempotent. Detach
-    after exit fails. A detached thread is not joinable. Detach wakes
-    blocked joiners; those calls fail, but they stay counted in
-    @c joiners until each has finished returning.
-  - The PTCB is released only in these cases:
-      - the thread has exited, it is detached, and @c joiners is zero;
-      - a @c ThreadJoin has returned success, and every other admitted
-        joiner has finished returning;
-      - the previous process is finally cleaned up, after every one of
-        its threads has terminated.
-    A joinable thread that has exited with @c joiners == 0, and that
-    nobody has joined yet, keeps its PTCB so a later @c ThreadJoin can
-    still succeed. Exit or detach alone does not release it while a
-    woken joiner is still inside @c ThreadJoin.
+  still empty. Ticket #3 frees the PTCB and drops @c refcount.
 */
 typedef struct process_thread_control_block {
 
-  TCB* tcb;               /**< @brief Scheduler half. NULL once sys_Exit has dropped the link. */
-  Task task;
-  int argl;
-  void *args;
-  int exitval;            /**< @brief Stored by sys_Exit. ThreadExit will store it too
-                               (planned behavior for tickets #2–#3). */
-  int exited;             /**< @brief Set by sys_Exit. ThreadExit will set it too
-                               (planned behavior for tickets #2–#3). */
-  int detached;           /**< @brief Planned behavior for tickets #2–#3.
-                               Stays zero today. ThreadDetach sets it before exit. */
-  CondVar exit_cv;
+  TCB* tcb;              /**< @brief Scheduler half of this thread. */
+  Task task;             /**< @brief Function this thread runs. */
+  int argl;              /**< @brief Length of @c args. */
+  void* args;            /**< @brief Process-owned argument block. */
+  int exitval;           /**< @brief Exit status. Ticket #3 stores it. */
+  int exited;            /**< @brief Nonzero after exit. Ticket #3. */
+  int detached;          /**< @brief Nonzero when detached. Ticket #3. */
+  CondVar exit_cv;       /**< @brief Joiners wait here. Ticket #3. */
+  int refcount;          /**< @brief Live thread, plus later joiners. */
+  rlnode ptcb_list_node; /**< @brief Node in @c PCB::ptcb_list. */
 
-  int refcount;
-  rlnode ptcb_list_node;     /**< @brief Intrusive node for @c PCB::thread_list */
-
-  /**
-    @brief Wait point for ThreadJoin.
-
-    @c sys_Exit broadcasts it. Planned behavior for tickets #2–#3:
-    @c ThreadJoin waits here, and @c ThreadDetach broadcasts it so
-    blocked joiners fail. Nobody waits today.
-  */
 } PTCB;
 
 
@@ -149,8 +87,8 @@ typedef struct process_control_block {
 
   FCB* FIDT[MAX_FILEID];  /**< @brief The fileid table of the process */
 
-  rlnode ptcb_list;
-  int thread_count;
+  rlnode ptcb_list;       /**< @brief PTCBs of this process. */
+  int thread_count;       /**< @brief Live threads. The main thread counts as one. */
 } PCB;
 
 
@@ -189,11 +127,10 @@ Pid_t get_pid(PCB* pcb);
 /**
   @brief Allocate a PTCB and bind it to a TCB.
 
-  The PTCB is joinable, has not exited, and is linked into
-  @c pcb->thread_list. @c tcb->ptcb is set to the new block.
-  Must be called under @c kernel_lock(), before the new thread is
-  woken up. That is the kernel lock, not a held @c kernel_mutex:
-  @c kernel_lock() drops the mutex before the system call body runs.
+  The block is linked into @c pcb->ptcb_list, @c tcb->ptcb points at it,
+  and @c refcount is 1. The caller fills @c task, @c argl and @c args,
+  and counts the thread in @c PCB::thread_count, before waking the TCB.
+  Must be called under @c kernel_lock().
 
   @param pcb the owning process
   @param tcb the scheduler object of this thread
@@ -204,10 +141,8 @@ PTCB* acquire_PTCB(PCB* pcb, TCB* tcb);
 /**
   @brief Unlink a PTCB and free it.
 
-  After this call the tid, which is the address of @c ptcb, is no
-  longer a legal thread id. Must be called under @c kernel_lock().
-  That is the kernel lock, not a held @c kernel_mutex.
-  Does not touch the TCB except to clear @c TCB::ptcb.
+  Ticket #3 calls this when the last reference is dropped. This ticket
+  does not free a PTCB on process exit. Must be called under @c kernel_lock().
 
   @param ptcb the block to release
 */

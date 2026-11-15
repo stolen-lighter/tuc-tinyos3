@@ -45,6 +45,7 @@ static inline void initialize_PCB(PCB* pcb)
   rlnode_init(& pcb->children_node, pcb);
   rlnode_init(& pcb->exited_node, pcb);
   rlnode_init(& pcb->ptcb_list, NULL);
+  pcb->thread_count = 0;
   pcb->child_exit = COND_INIT;
 }
 
@@ -87,22 +88,10 @@ PCB* acquire_PCB()
     pcb->pstate = ALIVE;
     pcb_freelist = pcb_freelist->parent;
     process_count++;
-
-    /*
-      Precondition: this PCB may be reused only after every thread of the
-      previous process has terminated. Ticket #1 meets it, because the
-      only thread is the main thread and it has exited before the PCB
-      returns to the free list.
-
-      Planned behavior for tickets #2–#3: keep the PCB off the free list
-      until that is true for every thread. An early WaitChild must not
-      recycle the PCB while siblings of the exiting thread are still
-      running. Only under this precondition are the PTCBs still linked
-      here exited and unjoined; release them so the new process does not
-      inherit their tids.
-    */
-    while(! is_rlist_empty(& pcb->ptcb_list))
-      release_PTCB(pcb->ptcb_list.next->ptcb);
+    /* The previous process may have left thread_count at 1. The new
+       process starts with no live thread until sys_Exec attaches one.
+       PTCBs still on ptcb_list are ticket #3's to free. */
+    pcb->thread_count = 0;
   }
 
   return pcb;
@@ -131,12 +120,14 @@ PTCB* acquire_PTCB(PCB* pcb, TCB* tcb)
     FATAL("Failed to allocate a PTCB");
 
   ptcb->tcb = tcb;
-  ptcb->owner = pcb;
+  ptcb->task = NULL;
+  ptcb->argl = 0;
+  ptcb->args = NULL;
   ptcb->exitval = 0;
   ptcb->exited = 0;
   ptcb->detached = 0;
-  ptcb->joiners = 0;
   ptcb->exit_cv = COND_INIT;
+  ptcb->refcount = 1;
   rlnode_init(& ptcb->ptcb_list_node, ptcb);
   rlist_push_front(& pcb->ptcb_list, & ptcb->ptcb_list_node);
 
@@ -179,12 +170,13 @@ void release_PTCB(PTCB* ptcb)
 void start_main_thread()
 {
   int exitval;
+  PTCB* ptcb = cur_thread()->ptcb;
 
-  Task call =  CURPROC->main_task;
-  int argl = CURPROC->argl;
-  void* args = CURPROC->args;
+  Task call = ptcb->task;
+  int argl = ptcb->argl;
+  void* args = ptcb->args;
 
-  exitval = call(argl,args);
+  exitval = call(argl, args);
   Exit(exitval);
 }
 
@@ -243,9 +235,11 @@ Pid_t sys_Exec(Task call, int argl, void* args)
    */
   if(call != NULL) {
     newproc->main_thread = spawn_thread(newproc, start_main_thread);
-    /* Bind the PTCB before wakeup, so the main thread never runs without one.
-       Planned behavior for tickets #2–#3: CreateThread will do the same. */
-    acquire_PTCB(newproc, newproc->main_thread);
+    PTCB* ptcb = acquire_PTCB(newproc, newproc->main_thread);
+    ptcb->task = call;
+    ptcb->argl = newproc->argl;
+    ptcb->args = newproc->args;
+    newproc->thread_count++;
     wakeup(newproc->main_thread);
   }
 
@@ -416,29 +410,6 @@ void sys_Exit(int exitval)
 
   /* Disconnect my main_thread */
   curproc->main_thread = NULL;
-
-  /*
-    Implemented now: this thread is leaving the scheduler. Drop the
-    PTCB↔TCB link while the TCB is still alive, record the exit, and
-    broadcast exit_cv. ThreadJoin is still a stub, so nobody waits.
-
-    The PTCB stays on thread_list. This exit does not free it: a joinable
-    thread that nobody has joined must remain joinable. Planned behavior
-    for tickets #2–#3 releases it only when the thread has exited
-    detached and joiners is zero, when a join has succeeded and every
-    other joiner has finished returning, or when this process is finally
-    cleaned up after every thread has terminated. Until those calls
-    exist, acquire_PCB releases a leftover PTCB only when the PCB is
-    reused under that cleanup precondition.
-   */
-  PTCB* self = cur_thread()->ptcb;
-  if(self != NULL) {
-    self->exitval = exitval;
-    self->exited = 1;
-    self->tcb = NULL;
-    kernel_broadcast(& self->exit_cv);
-    cur_thread()->ptcb = NULL;
-  }
 
   /* Now, mark the process as exited. */
   curproc->pstate = ZOMBIE;
