@@ -60,7 +60,7 @@ int sys_ThreadJoin(Tid_t tid, int* exitval)
                 return -1;
 
         while (!target_ptcb->exited)
-                kernel_wait(&target_ptcb->exit_cv);
+                kernel_wait(&target_ptcb->exit_cv, SCHED_USER);
 
         if (exitval!= NULL)
                 *exitval = target_ptcb->exitval;
