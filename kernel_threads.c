@@ -11,13 +11,16 @@ void start_process_thread()
         void* args = ptcb->args;
 
         int return_value = call(argl, args);
-        sys_ThreadExit(return_value);
+        ThreadExit(return_value);
 }
 /**
   @brief Create a new thread in the current process.
   */
 Tid_t sys_CreateThread(Task task, int argl, void* args)
 {
+        if ( task == NULL )
+                return NOTHREAD;
+
         TCB* new_tcb = spawn_thread(CURPROC, start_process_thread);
 
         PTCB* ptcb = acquire_PTCB(CURPROC, new_tcb);
