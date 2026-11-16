@@ -3,8 +3,9 @@ mtask.o: mtask.c tinyoslib.h tinyos.h symposium.h
 tinyos_shell.o: tinyos_shell.c tinyoslib.h tinyos.h symposium.h bios.h \
  util.h
 terminal.o: terminal.c
-validate_api.o: validate_api.c util.h symposium.h tinyos.h tinyoslib.h \
- unit_testing.h bios.h
+validate_api.o: validate_api.c kernel_cc.h kernel_sys.h bios.h tinyos.h \
+ kernel_sched.h util.h kernel_proc.h symposium.h tinyoslib.h \
+ unit_testing.h
 bios_example1.o: bios_example1.c bios.h
 bios_example2.o: bios_example2.c bios.h
 bios_example3.o: bios_example3.c bios.h
