@@ -51,6 +51,7 @@ typedef struct process_thread_control_block {
   int exitval;           /**< @brief Exit status. Ticket #3 stores it. */
   int exited;            /**< @brief Nonzero after exit. Ticket #3. */
   int detached;          /**< @brief Nonzero when detached. Ticket #3. */
+  int joined;            /**< @brief Nonzero once a join has succeeded. */
   CondVar exit_cv;       /**< @brief Joiners wait here. Ticket #3. */
   int refcount;          /**< @brief Live thread, plus later joiners. */
   rlnode ptcb_list_node; /**< @brief Node in @c PCB::ptcb_list. */

@@ -6,6 +6,8 @@
 #include <math.h>
 #include <setjmp.h>
 
+#include "kernel_cc.h"
+#include "kernel_proc.h"
 #include "util.h"
 #include "symposium.h"
 #include "tinyoslib.h"
@@ -1167,6 +1169,67 @@ BOOT_TEST(test_join_many_threads,
 
 
 
+struct late_join_state {
+	Tid_t target;
+	int target_may_exit;
+};
+
+static int late_join_target(int exitval, void* args)
+{
+	struct late_join_state* state = args;
+	while (!state->target_may_exit)
+		yield(SCHED_USER);
+	return exitval;
+}
+
+static int late_join_waiter(int expected, void* args)
+{
+	struct late_join_state* state = args;
+	int status;
+
+	/* Keep the other admitted joiner from finishing between these calls. */
+	int interrupts_enabled = preempt_off;
+	ASSERT(ThreadJoin(state->target, &status) == 0);
+	ASSERT(status == expected);
+	ASSERT(ThreadJoin(state->target, NULL) == -1);
+	if (interrupts_enabled)
+		preempt_on;
+	return 0;
+}
+
+static int run_late_join_test(int argl, void* args)
+{
+	struct late_join_state state = {0};
+	const int exitval = 73;
+	int interrupts_enabled = preempt_off;
+
+	state.target = CreateThread(late_join_target, exitval, &state);
+	ASSERT(state.target != NOTHREAD);
+	Tid_t first = CreateThread(late_join_waiter, exitval, &state);
+	Tid_t second = CreateThread(late_join_waiter, exitval, &state);
+	ASSERT(first != NOTHREAD && second != NOTHREAD);
+
+	/* Wait for the live target and both blocked joiners to hold references. */
+	PTCB* target = (PTCB*) state.target;
+	while (target->refcount != 3)
+		yield(SCHED_USER);
+	state.target_may_exit = 1;
+	if (interrupts_enabled)
+		preempt_on;
+
+	ASSERT(ThreadJoin(first, NULL) == 0);
+	ASSERT(ThreadJoin(second, NULL) == 0);
+	return 0;
+}
+
+BARE_TEST(test_join_rejects_late_call,
+	"New joins fail after the first success, even while another joiner still waits.")
+{
+	/* On one core, disabling interrupts lets a joiner issue both calls in order. */
+	boot(1, 0, run_late_join_test, 0, NULL);
+}
+
+
 static Tid_t mttid;
 
 static int join_notmain_thread(int argl, void* args) {
@@ -1412,6 +1475,7 @@ TEST_SUITE(thread_tests,
 	&test_detach_after_join,
 	&test_create_join_thread,
 	&test_join_many_threads,
+	&test_join_rejects_late_call,
 	&test_exit_many_threads,
 	&test_main_exit_cleanup,
 	&test_noexit_cleanup,
