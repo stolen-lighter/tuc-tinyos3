@@ -159,8 +159,9 @@ TCB* spawn_thread(PCB* pcb, void (*func)())
 	/* The allocated thread size must be a multiple of page size */
 	TCB* tcb = (TCB*)allocate_thread(THREAD_SIZE);
 
-	/* Set the owner */
+	/* Set the owner. The process layer attaches a PTCB afterwards. */
 	tcb->owner_pcb = pcb;
+	tcb->ptcb = NULL;
 
 	/* Initialize the other attributes */
 	tcb->type = NORMAL_THREAD;
@@ -581,6 +582,7 @@ void run_scheduler()
 	curcore->current_thread = &curcore->idle_thread;
 
 	curcore->idle_thread.owner_pcb = get_pcb(0);
+	curcore->idle_thread.ptcb = NULL;
 	curcore->idle_thread.type = IDLE_THREAD;
 	curcore->idle_thread.state = RUNNING;
 	curcore->idle_thread.phase = CTX_DIRTY;

@@ -3,37 +3,36 @@
 #include "kernel_sched.h"
 #include "kernel_proc.h"
 
-/** 
+void start_process_thread()
+{
+        PTCB* ptcb = cur_thread()->ptcb;
+        Task call = ptcb->task;
+        int argl = ptcb->argl;
+        void* args = ptcb->args;
+
+        int return_value = call(argl, args);
+        ThreadExit(return_value);
+}
+/**
   @brief Create a new thread in the current process.
   */
 Tid_t sys_CreateThread(Task task, int argl, void* args)
 {
+        if ( task == NULL )
+                return NOTHREAD;
+
         TCB* new_tcb = spawn_thread(CURPROC, start_process_thread);
 
-        PTCB* ptcb = acquire_ptcb();
-
-        ptcb->tcb = new_tcb;
-
-        rlist_push_back(&CURPROC->threads, &ptcb->ptcb_list_node);
-        CURPROC->thread_count++;
+        PTCB* ptcb = acquire_PTCB(CURPROC, new_tcb);
 
         ptcb->task = task;
         ptcb->argl = argl;
-        ptcb->exited = 0;
-        ptcb->detached = 0;
+        ptcb->args = args;
+
+        CURPROC->thread_count++;
 
         wakeup(new_tcb);
         return (Tid_t) ptcb;
-}
-
-void start_process_thread()
-{
-        Task call = CURTHREAD->ptcb->task;
-        int argl = CURTHREAD->ptcb->argl;
-        void* args = CURTHREAD->ptcb->args;
-
-        int return_value = call(argl, args);
-        ThreadExit(return_value);
 }
 
 /**
@@ -41,7 +40,11 @@ void start_process_thread()
  */
 Tid_t sys_ThreadSelf()
 {
-	return (Tid_t) CURTHREAD->ptcb;
+        PTCB* ptcb = cur_thread()->ptcb;
+        if (ptcb == NULL)
+                return NOTHREAD;
+
+	return (Tid_t) ptcb;
 }
 
 /**
