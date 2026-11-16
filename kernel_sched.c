@@ -422,8 +422,6 @@ void yield(enum SCHED_CAUSE cause)
 
         TCB* current = CURTHREAD; /* Make a local copy of current process, for speed */
 
-        Mutex_Lock(&sched_spinlock);
-
         /* 1. Dynamic Priority Adjustment */
         if (current->type != IDLE_THREAD) {
                 if (cause == SCHED_QUANTUM) {
@@ -444,6 +442,10 @@ void yield(enum SCHED_CAUSE cause)
                         }
                 }
         }
+
+
+        Mutex_Lock(&sched_spinlock);
+
 
         /* 2. Priority Boost (Starvation mitigation) */
         yield_counter++;
