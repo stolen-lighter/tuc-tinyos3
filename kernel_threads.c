@@ -52,15 +52,28 @@ Tid_t sys_ThreadSelf()
   */
 int sys_ThreadJoin(Tid_t tid, int* exitval)
 {
+        kernel_breadcast(&ptcb->exit_cv);
+
+        if (rlist_find(&CURPROC->ptcb_list, (PTCB*)tid, NUL))
+                return -1;
+
         PTCB* target_ptcb = (PTCB*)tid;
+
+        if (target_ptcb->exited)
+                return -1;
+
         if (target_ptcb == NULL)
                 return -1;
 
         if (target_ptcb->detached)
                 return -1;
 
+        if (target_ptcb == cur_thread()->ptcb)
+                return -1;
+
         while (!target_ptcb->exited)
                 kernel_wait(&target_ptcb->exit_cv, SCHED_USER);
+
 
         if (exitval!= NULL)
                 *exitval = target_ptcb->exitval;
