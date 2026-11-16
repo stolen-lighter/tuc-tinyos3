@@ -61,7 +61,7 @@ int sys_ThreadJoin(Tid_t tid, int* exitval)
     if (rlist_find(&CURPROC->ptcb_list, target_ptcb, NULL) == NULL)
         return -1;
 
-    if (target_ptcb == cur_thread()->ptcb || target_ptcb->detached)
+    if (target_ptcb == cur_thread()->ptcb || target_ptcb->detached || target_ptcb->joined)
         return -1;
 
     target_ptcb->refcount++;
@@ -78,6 +78,8 @@ int sys_ThreadJoin(Tid_t tid, int* exitval)
         return -1;
     }
 
+    /* Reject new callers while the other admitted joiners finish. */
+    target_ptcb->joined = 1;
     if (exitval != NULL)
         *exitval = target_ptcb->exitval;
 

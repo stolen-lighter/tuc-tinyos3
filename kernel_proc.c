@@ -126,6 +126,7 @@ PTCB* acquire_PTCB(PCB* pcb, TCB* tcb)
   ptcb->exitval = 0;
   ptcb->exited = 0;
   ptcb->detached = 0;
+  ptcb->joined = 0;
   ptcb->exit_cv = COND_INIT;
   ptcb->refcount = 1;
   rlnode_init(& ptcb->ptcb_list_node, ptcb);
