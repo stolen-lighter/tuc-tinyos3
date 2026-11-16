@@ -411,89 +411,87 @@ void sleep_releasing(Thread_state state, Mutex* mx, enum SCHED_CAUSE cause,
 }
 
 /* This function is the entry point to the scheduler's context switching */
-
 void yield(enum SCHED_CAUSE cause)
 {
-        /* Reset the timer, so that we are not interrupted by ALARM */
-        TimerDuration remaining = bios_cancel_timer();
+	/* Reset the timer, so that we are not interrupted by ALARM */
+	TimerDuration remaining = bios_cancel_timer();
 
-        /* We must stop preemption but save it! */
-        int preempt = preempt_off;
+	/* We must stop preemption but save it! */
+	int preempt = preempt_off;
 
-        TCB* current = CURTHREAD; /* Make a local copy of current process, for speed */
+	TCB* current = CURTHREAD; /* Make a local copy of current process, for speed */
 
-        /* 1. Dynamic Priority Adjustment */
-        if (current->type != IDLE_THREAD) {
-                if (cause == SCHED_QUANTUM) {
-                        /* Thread used full time slice - decrease priority */
-                        if (current->priority > 0)
-                                current->priority--;
-                }
-                else if (cause == SCHED_IO) {
-                        /* Interactive thread yielded early - increase priority */
-                        if (current->priority < PRIORITY_QUEUES - 1)
-                                current->priority++;
-                }
-                else if (cause == SCHED_MUTEX) {
-                        /* Priority inversion mitigation: decrease priority */
-                        if (current->curr_cause == SCHED_MUTEX && current->last_cause == SCHED_MUTEX) {
-                                if (current->priority > 0)
-                                        current->priority--;
-                        }
-                }
-        }
+	Mutex_Lock(&sched_spinlock);
 
+	/* Update CURTHREAD state */
+	if (current->state == RUNNING)
+		current->state = READY;
 
-        Mutex_Lock(&sched_spinlock);
+	/* Update CURTHREAD scheduler data first so curr_cause and last_cause are up to date */
+	current->rts = remaining;
+	current->last_cause = current->curr_cause;
+	current->curr_cause = cause;
 
+	/* 1. Dynamic Priority Adjustment */
+	if (current->type != IDLE_THREAD) {
+		if (cause == SCHED_QUANTUM) {
+			/* Thread used full time slice - decrease priority */
+			if (current->priority > 0)
+				current->priority--;
+		}
+		else if (cause == SCHED_IO) {
+			/* Interactive thread yielded early - increase priority */
+			if (current->priority < PRIORITY_QUEUES - 1)
+				current->priority++;
+		}
+		else if (cause == SCHED_MUTEX) {
+			/* Priority inversion mitigation: decrease priority on consecutive mutex yields */
+			if (current->curr_cause == SCHED_MUTEX && current->last_cause == SCHED_MUTEX) {
+				if (current->priority > 0)
+					current->priority--;
+			}
+		}
+	}
 
-        /* 2. Priority Boost (Starvation mitigation) */
-        yield_counter++;
-        if (yield_counter >= BOOST_INTERVAL) {
-                yield_counter = 0;
+	/* 2. Priority Boost (Starvation mitigation) */
+	yield_counter++;
+	if (yield_counter >= BOOST_INTERVAL) {
+		yield_counter = 0;
 
-                /* Gradually transfer threads to the next higher queue */
-                for (int i = PRIORITY_QUEUES - 2; i >= 0; i--) {
-                        while (!is_rlist_empty(&SCHED[i])) {
-                                rlnode* node = rlist_pop_front(&SCHED[i]);
-                                node->tcb->priority = i + 1;
-                                rlist_push_back(&SCHED[i + 1], node);
-                        }
-                }
-        }
+		/* Gradually transfer threads to the next higher queue */
+		for (int i = PRIORITY_QUEUES - 2; i >= 0; i--) {
+			while (!is_rlist_empty(&SCHED[i])) {
+				rlnode* node = rlist_pop_front(&SCHED[i]);
+				node->tcb->priority = i + 1;
+				rlist_push_back(&SCHED[i + 1], node);
+			}
+		}
+	}
 
-        /* Update CURTHREAD state */
-        if (current->state == RUNNING)
-                current->state = READY;
+	/* Wake up threads whose sleep timeout has expired */
+	sched_wakeup_expired_timeouts();
 
-        /* Update CURTHREAD scheduler data */
-        current->rts = remaining;
-        current->last_cause = current->curr_cause;
-        current->curr_cause = cause;
+	/* Get next */
+	TCB* next = sched_queue_select(current);
+	assert(next != NULL);
 
-        /* Wake up threads whose sleep timeout has expired */
-        sched_wakeup_expired_timeouts();
+	/* Save the current TCB for the gain phase */
+	CURCORE.previous_thread = current;
 
-        /* Get next */
-        TCB* next = sched_queue_select(current);
-        assert(next != NULL);
+	Mutex_Unlock(&sched_spinlock);
 
-        /* Save the current TCB for the gain phase */
-        CURCORE.previous_thread = current;
+	/* Switch contexts */
+	if (current != next) {
+		CURTHREAD = next;
+		cpu_swap_context(&current->context, &next->context);
+	}
 
-        Mutex_Unlock(&sched_spinlock);
-
-        /* Switch contexts */
-        if (current != next) {
-                CURTHREAD = next;
-                cpu_swap_context(&current->context, &next->context);
-        }
-
-        /* This is where we get after we are switched back on! A long time
-           may have passed. Start a new timeslice...
-           */
-        gain(preempt);
+	/* This is where we get after we are switched back on! A long time
+	   may have passed. Start a new timeslice...
+	  */
+	gain(preempt);
 }
+
 
 /*
   This function must be called at the beginning of each new timeslice.
@@ -589,6 +587,11 @@ void run_scheduler()
 	curcore->idle_thread.state = RUNNING;
 	curcore->idle_thread.phase = CTX_DIRTY;
 	curcore->idle_thread.wakeup_time = NO_TIMEOUT;
+	curcore->idle_thread.owner_pcb = get_pcb(0);
+	curcore->idle_thread.ptcb = NULL;
+	curcore->idle_thread.priority = 0;
+	curcore->idle_thread.type = IDLE_THREAD;
+
 	rlnode_init(&curcore->idle_thread.sched_node, &curcore->idle_thread);
 
 	curcore->idle_thread.its = QUANTUM;
