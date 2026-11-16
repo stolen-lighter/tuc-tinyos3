@@ -587,10 +587,7 @@ void run_scheduler()
 	curcore->idle_thread.state = RUNNING;
 	curcore->idle_thread.phase = CTX_DIRTY;
 	curcore->idle_thread.wakeup_time = NO_TIMEOUT;
-	curcore->idle_thread.owner_pcb = get_pcb(0);
-	curcore->idle_thread.ptcb = NULL;
 	curcore->idle_thread.priority = 0;
-	curcore->idle_thread.type = IDLE_THREAD;
 
 	rlnode_init(&curcore->idle_thread.sched_node, &curcore->idle_thread);
 
