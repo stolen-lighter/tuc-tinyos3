@@ -1,5 +1,6 @@
 
 #include <assert.h>
+#include <stdlib.h>
 #include "kernel_cc.h"
 #include "kernel_proc.h"
 #include "kernel_streams.h"
@@ -43,6 +44,8 @@ static inline void initialize_PCB(PCB* pcb)
   rlnode_init(& pcb->exited_list, NULL);
   rlnode_init(& pcb->children_node, pcb);
   rlnode_init(& pcb->exited_node, pcb);
+  rlnode_init(& pcb->ptcb_list, NULL);
+  pcb->thread_count = 0;
   pcb->child_exit = COND_INIT;
 }
 
@@ -85,6 +88,10 @@ PCB* acquire_PCB()
     pcb->pstate = ALIVE;
     pcb_freelist = pcb_freelist->parent;
     process_count++;
+    /* The previous process may have left thread_count at 1. The new
+       process starts with no live thread until sys_Exec attaches one.
+       PTCBs still on ptcb_list are ticket #3's to free. */
+    pcb->thread_count = 0;
   }
 
   return pcb;
@@ -103,6 +110,54 @@ void release_PCB(PCB* pcb)
 
 
 /*
+  Must be called with the kernel lock held, via kernel_lock().
+  The internal kernel_mutex is not held across a system call.
+*/
+PTCB* acquire_PTCB(PCB* pcb, TCB* tcb)
+{
+  PTCB* ptcb = (PTCB*) malloc(sizeof(PTCB));
+  if(ptcb == NULL)
+    FATAL("Failed to allocate a PTCB");
+
+  ptcb->tcb = tcb;
+  ptcb->task = NULL;
+  ptcb->argl = 0;
+  ptcb->args = NULL;
+  ptcb->exitval = 0;
+  ptcb->exited = 0;
+  ptcb->detached = 0;
+  ptcb->exit_cv = COND_INIT;
+  ptcb->refcount = 1;
+  rlnode_init(& ptcb->ptcb_list_node, ptcb);
+  rlist_push_front(& pcb->ptcb_list, & ptcb->ptcb_list_node);
+
+  tcb->ptcb = ptcb;
+  return ptcb;
+}
+
+
+/*
+  Must be called with the kernel lock held, via kernel_lock().
+  The internal kernel_mutex is not held across a system call.
+  The TCB may already have been released; only the back-pointer is cleared.
+*/
+void release_PTCB(PTCB* ptcb)
+{
+  rlist_remove(& ptcb->ptcb_list_node);
+
+  /* Non-NULL means the thread has not slept EXITED yet, so the TCB
+     is still allocated and the back-pointer may be cleared. */
+  if(ptcb->tcb != NULL) {
+    if(ptcb->tcb->ptcb == ptcb)
+      ptcb->tcb->ptcb = NULL;
+    ptcb->tcb = NULL;
+  }
+
+  free(ptcb);
+}
+
+
+/*
  *
  * Process creation
  *
@@ -115,12 +170,13 @@ void release_PCB(PCB* pcb)
 void start_main_thread()
 {
   int exitval;
+  PTCB* ptcb = cur_thread()->ptcb;
 
-  Task call =  CURPROC->main_task;
-  int argl = CURPROC->argl;
-  void* args = CURPROC->args;
+  Task call = ptcb->task;
+  int argl = ptcb->argl;
+  void* args = ptcb->args;
 
-  exitval = call(argl,args);
+  exitval = call(argl, args);
   Exit(exitval);
 }
 
@@ -179,6 +235,11 @@ Pid_t sys_Exec(Task call, int argl, void* args)
    */
   if(call != NULL) {
     newproc->main_thread = spawn_thread(newproc, start_main_thread);
+    PTCB* ptcb = acquire_PTCB(newproc, newproc->main_thread);
+    ptcb->task = call;
+    ptcb->argl = newproc->argl;
+    ptcb->args = newproc->args;
+    newproc->thread_count++;
     wakeup(newproc->main_thread);
   }
 
