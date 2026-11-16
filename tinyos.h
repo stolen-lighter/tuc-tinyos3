@@ -334,7 +334,7 @@ Tid_t ThreadSelf();
   be undetached, or an error is returned.
 
   After a call to join succeeds, subsequent calls will fail
-  (unless tid was re-cycled to a new thread). 
+  (unless tid was re-cycled to a new thread).
 
   It is possible that multiple threads try to join the
   same thread. If these threads block, then all must return the
@@ -347,7 +347,7 @@ Tid_t ThreadSelf();
     - there is no thread with the given tid in this process.
     - the tid corresponds to the current thread.
     - the tid corresponds to a detached thread.
-
+    - the tid already called and was sucessful
   */
 int ThreadJoin(Tid_t tid, int* exitval);
 
