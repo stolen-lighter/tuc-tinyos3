@@ -37,7 +37,7 @@ CCB cctx[MAX_CORES];
 #define CURTHREAD (CURCORE.current_thread)
 
 static int yield_counter = 0;
-#define BOOST_INTERVAL 100 /* N calls of yield() to boost threads */
+#define BOOST_INTERVAL 500 /* N calls of yield() to boost threads */
 
 
 

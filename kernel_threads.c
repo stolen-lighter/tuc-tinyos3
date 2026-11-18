@@ -23,7 +23,6 @@ Tid_t sys_CreateThread(Task task, int argl, void* args)
                 return NOTHREAD;
 
         TCB* new_tcb = spawn_thread(CURPROC, start_process_thread);
-
         PTCB* ptcb = acquire_PTCB(CURPROC, new_tcb);
 
         ptcb->task = task;
@@ -73,8 +72,6 @@ int sys_ThreadJoin(Tid_t tid, int* exitval)
     target_ptcb->refcount--;
 
     if (target_ptcb->detached) {
-        if (target_ptcb->refcount == 0)
-            release_PTCB(target_ptcb);
         return -1;
     }
 
@@ -123,8 +120,8 @@ void sys_ThreadExit(int exitval)
     if (ptcb != NULL) {
         ptcb->exitval = exitval;
         ptcb->exited = 1;
-        ptcb->tcb = NULL;
-        cur_thread()->ptcb = NULL;
+        //ptcb->tcb = NULL;
+        //cur_thread()->ptcb = NULL;
         ptcb->refcount--;
 
         kernel_broadcast(&ptcb->exit_cv);

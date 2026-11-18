@@ -145,15 +145,14 @@ PTCB* acquire_PTCB(PCB* pcb, TCB* tcb)
 void release_PTCB(PTCB* ptcb)
 {
   rlist_remove(& ptcb->ptcb_list_node);
-
   /* Non-NULL means the thread has not slept EXITED yet, so the TCB
-     is still allocated and the back-pointer may be cleared. */
+     is still allocated and the back-pointer may be cleared.
   if(ptcb->tcb != NULL) {
     if(ptcb->tcb->ptcb == ptcb)
       ptcb->tcb->ptcb = NULL;
     ptcb->tcb = NULL;
   }
-
+*/
   free(ptcb);
 }
 
@@ -188,7 +187,7 @@ void start_main_thread()
 Pid_t sys_Exec(Task call, int argl, void* args)
 {
   PCB *curproc, *newproc;
-  
+
   /* The new process PCB */
   newproc = acquire_PCB();
 
@@ -237,7 +236,7 @@ Pid_t sys_Exec(Task call, int argl, void* args)
   if(call != NULL) {
     newproc->main_thread = spawn_thread(newproc, start_main_thread);
     PTCB* ptcb = acquire_PTCB(newproc, newproc->main_thread);
-    ptcb->task = call;
+    ptcb->task = newproc->main_task;
     ptcb->argl = newproc->argl;
     ptcb->args = newproc->args;
     newproc->thread_count++;
@@ -349,7 +348,10 @@ Pid_t sys_WaitChild(Pid_t cpid, int* status)
 
 void sys_Exit(int exitval)
 {
-        CURPROC->exitval = exitval;
+        PCB* curproc = CURPROC;
+        curproc->exitval = exitval;
+        if (get_pid(curproc) == 1)
+                while (sys_WaitChild(NOPROC, NULL) != NOPROC);
         sys_ThreadExit(exitval);
 }
 
