@@ -71,6 +71,7 @@ int sys_ThreadJoin(Tid_t tid, int* exitval)
     }
 
     if (target_ptcb->detached) {
+        target_ptcb->refcount--;
         return -1;
     }
 
@@ -83,9 +84,10 @@ int sys_ThreadJoin(Tid_t tid, int* exitval)
     target_ptcb->joined = 1;
     if (exitval != NULL)
         *exitval = target_ptcb->exitval;
-
+/*
     if (target_ptcb->refcount == 0)
         release_PTCB(target_ptcb);
+*/
 
     return 0;
 }
