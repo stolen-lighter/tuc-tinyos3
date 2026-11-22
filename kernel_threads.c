@@ -69,11 +69,13 @@ int sys_ThreadJoin(Tid_t tid, int* exitval)
         kernel_wait(&target_ptcb->exit_cv, SCHED_USER);
     }
 
-    target_ptcb->refcount--;
 
     if (target_ptcb->detached) {
         return -1;
     }
+
+
+    target_ptcb->refcount--;
 
     /* Reject new callers while the other admitted joiners finish. */
     target_ptcb->joined = 1;
