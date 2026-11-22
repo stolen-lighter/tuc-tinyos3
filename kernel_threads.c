@@ -63,14 +63,15 @@ int sys_ThreadJoin(Tid_t tid, int* exitval)
     if (target_ptcb == cur_thread()->ptcb || target_ptcb->detached || target_ptcb->joined)
         return -1;
 
-    if (target_ptcb->detached) {
-        return -1;
-    }
 
     target_ptcb->refcount++;
 
     while (!target_ptcb->exited && !target_ptcb->detached) {
         kernel_wait(&target_ptcb->exit_cv, SCHED_USER);
+    }
+
+    if (target_ptcb->detached) {
+        return -1;
     }
 
     target_ptcb->refcount--;
