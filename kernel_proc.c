@@ -380,6 +380,8 @@ int procinfo_read(void* picb_t, char* buf, unsigned int size)
     if (cb->cursor >= MAX_PROC)
       return 0; /* EOF: all PT entries scanned */
 
+    memset(&cb->info, 0, sizeof(procinfo));
+
     PCB* pcb = &PT[cb->cursor];
     cb->info.pid = cb->cursor;
     cb->info.ppid = get_pid(pcb->parent);
