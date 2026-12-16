@@ -3,6 +3,7 @@
 
 #include "tinyos.h"
 #include "kernel_dev.h"
+#include "kernel_cc.h"
 
 /**
 	@file kernel_streams.h
