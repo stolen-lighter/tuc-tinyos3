@@ -51,7 +51,7 @@ int test_boot_boot(int argl, void* args) {
 	return 0;
 }
 
-BARE_TEST(test_boot, 
+BARE_TEST(test_boot,
 	"Test that the boot(...) function initializes the VM\n"
 	"and passes arguments to the init task correctly.")
 {
@@ -91,7 +91,7 @@ BARE_TEST(test_boot,
  */
 
 
-BOOT_TEST(test_pid_of_init_is_one, 
+BOOT_TEST(test_pid_of_init_is_one,
 	"Test that the pid of the init task is 1. This may\n"
 	"not be according to spec, but this is something\n"
 	"we will correct in the next update."
@@ -110,7 +110,7 @@ static void waitchild_error()
 	ASSERT(WaitChild(MAX_PROC, NULL)==NOPROC);
 	ASSERT(WaitChild(GetPid()+1, NULL)==NOPROC);
 }
-static int subprocess(int argl, void* args) 
+static int subprocess(int argl, void* args)
 {
 	ASSERT(GetPid()!=1);
 	waitchild_error();
@@ -144,7 +144,7 @@ BOOT_TEST(test_waitchild_error_on_nonchild,
 	"its child."
 	)
 {
-	
+
 	Pid_t cpid = Exec(void_child, 0, NULL);
 	Pid_t badpid = Exec(bad_child, sizeof(cpid), &cpid);
 
@@ -162,7 +162,7 @@ struct test_pid_rec {
 };
 
 
-BOOT_TEST(test_exec_getpid_wait, 
+BOOT_TEST(test_exec_getpid_wait,
 	"Test that Exec returns the same pid as the child sees\n"
 	"by calling GetPid(). Also, that WaitChild with a given pid\n"
 	"returns the correct status.",
@@ -225,7 +225,7 @@ BOOT_TEST(test_exec_copies_arguments,
 }
 
 
-BOOT_TEST(test_wait_for_any_child, 
+BOOT_TEST(test_wait_for_any_child,
 	"Test WaitChild when called to wait on any child."
 	)
 {
@@ -259,7 +259,7 @@ BOOT_TEST(test_wait_for_any_child,
 
 			/* try to find cpid in array */
 			int j;
-			for(j=0; j<NCHILDREN;j++) 
+			for(j=0; j<NCHILDREN;j++)
 				if(rec[j].pid == cpid) break;
 			ASSERT(j < NCHILDREN);
 			rec[j].pid = NOPROC;  /* Reset it so we don't find it again! */
@@ -343,11 +343,11 @@ BOOT_TEST(test_orphans_adopted_by_init,
 	/* Now wait for 18 children (3 child + 15 grandchild) */
 	int sum = 0;
 	for(int i=0;i<18;i++) {
-		int status;		
+		int status;
 		ASSERT(WaitChild(NOPROC, &status) != NOPROC);
 		sum += status;
 	}
-	
+
 
 	/* Check that we have no more */
 	ASSERT(WaitChild(NOPROC, NULL) == NOPROC);
@@ -402,7 +402,7 @@ static int do_timeout(int argl, void* args) {
 	return 0;
 }
 
-BOOT_TEST(test_cond_timedwait_timeout, 
+BOOT_TEST(test_cond_timedwait_timeout,
 	"Test that timed waits on a condition variable terminate without blocking after the timeout."
 	)
 {
@@ -414,7 +414,7 @@ BOOT_TEST(test_cond_timedwait_timeout,
 		Exec(do_timeout, sizeof(t), &t);
 	}
 
-	/* 
+	/*
 		Wait all child processes, before leaving the current stack frame!
 		Else, the local functions may cause a crash!
 	*/
@@ -455,7 +455,7 @@ BOOT_TEST(test_cond_timedwait_signal,
 	int flag=0;
 
 	struct long_blocking_args A = {.m = &m, .cv=&cv, .flag=&flag};
-	
+
 	Pid_t child = Exec(long_blocking, sizeof(A), &A);
 
 	Mutex_Lock(&m);
@@ -551,7 +551,7 @@ BOOT_TEST(test_dup2_error_on_invalid_fid,
 	Fid_t fid = OpenNull(0);
 	assert(fid!=NOFILE);
 	ASSERT(Dup2(fid, NOFILE)==-1);
-	ASSERT(Dup2(fid, MAX_FILEID)==-1);		
+	ASSERT(Dup2(fid, MAX_FILEID)==-1);
 	return 0;
 }
 
@@ -599,8 +599,8 @@ BOOT_TEST(test_close_terminals,
 	}
 	for(uint i=0; i<GetTerminalDevices(); i++) {
 		ASSERT(Close(term[i])==0);
-	}	
-	return 0;	
+	}
+	return 0;
 }
 
 
@@ -650,7 +650,7 @@ BOOT_TEST(test_read_kbd_big,
 	/* Read 16kb bytes at a time */
 	char buffer[16384];
 	uint count = 0;
-	uint total = 1<<20;	
+	uint total = 1<<20;
 	while(count < total)
 	{
 		int remain = total-count;
@@ -674,7 +674,7 @@ BOOT_TEST(test_dup2_copies_file,
 
 	if(fterm!=0) {
 		ASSERT(Dup2(fterm, 0)==0);
-		Close(fterm);		
+		Close(fterm);
 	}
 
 	sendme(0, "zavarakatranemia");
@@ -865,7 +865,7 @@ BOOT_TEST(test_write_error_on_bad_fid,
 	/* The compiler is a bit overzealous here, so we are forced to suppress the
 	warning */
 #pragma GCC diagnostic push                             // save the actual diag context
-#pragma GCC diagnostic ignored "-Wmaybe-uninitialized" 	
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
 	char buffer[10];
 	ASSERT(Write(0, buffer, 10)==-1);
 #pragma GCC diagnostic pop
@@ -904,7 +904,7 @@ BOOT_TEST(test_write_to_many_terminals,
 
 
 
-TEST_SUITE(basic_tests, 
+TEST_SUITE(basic_tests,
 	"A suite of basic tests, focusing on the functional behaviour of the\n"
 	"tinyos3 API, but not the operational (concurrency and I/O multiplexing)."
 	)
@@ -964,7 +964,7 @@ void sleep_thread(int sec) {
 	ASSERT(Cond_TimedWait(&mx,&cond,1000*sec)==0);
 }
 
-/* 
+/*
 	Helper that spawns a process, waits for its completion
 	and returns its status.
  */
@@ -1050,7 +1050,7 @@ BOOT_TEST(test_create_join_thread,
 	/* Success in creating thread */
 	ASSERT(t!=NOTHREAD);
 	int exitval;
-	
+
 	/* Join should succeed */
 	ASSERT(ThreadJoin(t, &exitval)==0);
 
@@ -1125,7 +1125,7 @@ static int joined_thread(int argl, void* args) {
 
 static int joiner_thread(int argl, void* args) {
 	int retval;
-	Tid_t joined_tid = *(Tid_t*) args;	
+	Tid_t joined_tid = *(Tid_t*) args;
 	int rc = ThreadJoin(joined_tid,&retval);
 	ASSERT(rc==-1 || retval==5213);
 	return (rc==0)? 1 : 0;
@@ -1286,7 +1286,7 @@ int detach_after_join_joined_thread(int argl, void* args) {
 	return 5213;
 }
 
-int detach_after_join_joiner_thread(int argl, void* args) 
+int detach_after_join_joiner_thread(int argl, void* args)
 {
 	int retval;
 	Tid_t joined_tid = *(Tid_t*) args;
@@ -1296,7 +1296,7 @@ int detach_after_join_joiner_thread(int argl, void* args)
 }
 
 
-int detach_after_join_main_thread(int argl, void* args) 
+int detach_after_join_main_thread(int argl, void* args)
 {
 
  	Tid_t joined_tid = CreateThread(detach_after_join_joined_thread, 0, NULL);
@@ -1312,7 +1312,7 @@ int detach_after_join_main_thread(int argl, void* args)
 		ASSERT(ThreadJoin(tids[i], NULL)==0);
 	}
 
-	return 0;		
+	return 0;
 }
 
 BOOT_TEST(test_detach_after_join,
@@ -1422,7 +1422,7 @@ static int cyclic_joins_join_thread(int argl, void* args) {
 	return argl;
 }
 
-static int cyclic_joins_main_thread(int argl, void* args) 
+static int cyclic_joins_main_thread(int argl, void* args)
 {
 	struct cyclic_joins A = *(struct cyclic_joins*)args;
 	unsigned int N = A.N;
@@ -1461,7 +1461,7 @@ BOOT_TEST(test_cyclic_joins,
 }
 
 
-TEST_SUITE(thread_tests, 
+TEST_SUITE(thread_tests,
 	"A suite of tests for threads."
 	)
 {
@@ -1506,7 +1506,7 @@ BOOT_TEST(test_pipe_open,
 	)
 {
 	pipe_t pipe;
-	ASSERT(Pipe(&pipe)==0);	
+	ASSERT(Pipe(&pipe)==0);
 	int rc;
 
 	for(int i=0;i<3;i++) {
@@ -1529,7 +1529,7 @@ BOOT_TEST(test_pipe_fails_on_exhausted_fid,
 	for(uint i=0; i< (MAX_FILEID/2); i++ )
 		ASSERT(Pipe(&pipe)==0);
 	for(uint i=0; i< (MAX_FILEID/2); i++ )
-		ASSERT(Pipe(&pipe)==-1);	
+		ASSERT(Pipe(&pipe)==-1);
 	return 0;
 }
 
@@ -1540,7 +1540,7 @@ BOOT_TEST(test_pipe_close_reader,
 	)
 {
 	pipe_t pipe;
-	ASSERT(Pipe(&pipe)==0);	
+	ASSERT(Pipe(&pipe)==0);
 	int rc;
 
 	for(int i=0;i<3;i++) {
@@ -1558,7 +1558,7 @@ BOOT_TEST(test_pipe_close_writer,
 	)
 {
 	pipe_t pipe;
-	ASSERT(Pipe(&pipe)==0);	
+	ASSERT(Pipe(&pipe)==0);
 	int rc;
 
 	for(int i=0;i<3;i++) {
@@ -1601,7 +1601,7 @@ int data_producer(int argl, void* args)
 
 /* Takes one integer argument. Reads its standard input to exhaustion,
    asserts it read that many bytes. */
-int data_consumer(int argl, void* args) 
+int data_consumer(int argl, void* args)
 {
 	assert(argl == sizeof(int));
 	int nbytes = *(int*)args;
@@ -1626,7 +1626,7 @@ BOOT_TEST(test_pipe_single_producer,
 	)
 {
 	pipe_t pipe;
-	ASSERT(Pipe(&pipe)==0);	
+	ASSERT(Pipe(&pipe)==0);
 
 	/* First, make pipe.read be zero. We cannot just Dup, because we may close pipe.write */
 	if(pipe.read != 0) {
@@ -1662,7 +1662,7 @@ BOOT_TEST(test_pipe_multi_producer,
 	)
 {
 	pipe_t pipe;
-	ASSERT(Pipe(&pipe)==0);	
+	ASSERT(Pipe(&pipe)==0);
 
 	/* First, make pipe.read be zero. We cannot just Dup, because we may close pipe.write */
 	if(pipe.read != 0) {
@@ -1737,7 +1737,7 @@ static int connect_sockets_connect_process(int argl, void* args) {
 
 void connect_sockets(Fid_t sock1, Fid_t lsock, Fid_t* sock2, port_t port)
 {
-	struct connect_sockets A = { 
+	struct connect_sockets A = {
 		.sock1=sock1, .lsock=lsock, .sock2=sock2, .port=port
 	};
 
@@ -1781,7 +1781,7 @@ BOOT_TEST(test_socket_constructor_out_of_fids,
 	for(int i=0;i<MAX_FILEID;i++)
 		ASSERT(Socket(100)!=NOFILE);
 	for(int i=0;i<MAX_FILEID;i++)
-		ASSERT(Socket(100)==NOFILE);	
+		ASSERT(Socket(100)==NOFILE);
 	return 0;
 }
 
@@ -1794,9 +1794,9 @@ BOOT_TEST(test_socket_constructor_illegal_port,
 	ASSERT(Socket(MAX_PORT)!=NOFILE);
 
 	ASSERT(Socket(NOPORT-1)==NOFILE);
-	ASSERT(Socket(MAX_PORT+1)==NOFILE);	
+	ASSERT(Socket(MAX_PORT+1)==NOFILE);
 	ASSERT(Socket(MAX_PORT+10)==NOFILE);
-	return 0;	
+	return 0;
 }
 
 BOOT_TEST(test_listen_success,
@@ -1814,7 +1814,7 @@ BOOT_TEST(test_listen_fails_on_bad_fid,
 	ASSERT(Listen(7)==-1);
 	ASSERT(Listen(OpenNull())==-1);
 	ASSERT(Listen(NOFILE)==-1);
-	ASSERT(Listen(MAX_FILEID)==-1);	
+	ASSERT(Listen(MAX_FILEID)==-1);
 	return 0;
 }
 
@@ -1834,7 +1834,7 @@ BOOT_TEST(test_listen_fails_on_occupied_port,
 	ASSERT(Listen(f)==0);
 	ASSERT(Listen(Socket(100))==-1);
 	Close(f);
-	ASSERT(Listen(Socket(100))==0);	
+	ASSERT(Listen(Socket(100))==0);
 	return 0;
 }
 
@@ -1843,8 +1843,8 @@ BOOT_TEST(test_listen_fails_on_initialized_socket,
 	)
 {
 	Fid_t lsock = Socket(100);
-	ASSERT(Listen(lsock)==0);	
-	ASSERT(Listen(lsock)==-1);	
+	ASSERT(Listen(lsock)==0);
+	ASSERT(Listen(lsock)==-1);
 	Fid_t sock[2];
 	sock[0] = Socket(200);
 	connect_sockets(sock[0], lsock, sock+1, 100);
@@ -1874,7 +1874,7 @@ BOOT_TEST(test_accept_fails_on_bad_fid,
 	ASSERT(Accept(OpenNull())==-1);
 	ASSERT(Accept(NOFILE)==-1);
 	ASSERT(Accept(MAX_FILEID)==-1);
-	
+
 	return 0;
 }
 
@@ -1895,7 +1895,7 @@ BOOT_TEST(test_accept_fails_on_connected_socket,
 	Fid_t cli = Socket(NOPORT);
 	Fid_t srv;
 	connect_sockets(cli, lsock, &srv, 100);
-	ASSERT(Accept(srv)==-1);		
+	ASSERT(Accept(srv)==-1);
 	return 0;
 }
 
@@ -1926,7 +1926,7 @@ BOOT_TEST(test_accept_reusable,
 
 
 /* Helper for test_accept_fails_on_exhausted_fid */
-static int accept_connection_assert_fail(int argl, void* args) 
+static int accept_connection_assert_fail(int argl, void* args)
 {
 	ASSERT(argl==sizeof(Fid_t));
 	Fid_t lsock = * (Fid_t*) args;
@@ -1947,7 +1947,7 @@ BOOT_TEST(test_accept_fails_on_exhausted_fid,
 	if( (MAX_FILEID & 1) == 1 )  OpenNull();
 
 	/* Allocate pairs of fids */
-	for(uint i=0;i< (MAX_FILEID-1)/2 ; i++) {		
+	for(uint i=0;i< (MAX_FILEID-1)/2 ; i++) {
 		Fid_t cli = Socket(NOPORT);
 		Fid_t srv;
 		ASSERT(cli != NOFILE);
@@ -1968,7 +1968,7 @@ BOOT_TEST(test_accept_fails_on_exhausted_fid,
 }
 
 
-static int unblocking_accept_connection(int argl, void* args) 
+static int unblocking_accept_connection(int argl, void* args)
 {
 	Fid_t lsock = argl;
 	ASSERT(Accept(lsock)==NOFILE);
@@ -2084,7 +2084,7 @@ BOOT_TEST(test_socket_small_transfer,
 	connect_sockets(sock[0], lsock, sock+1, 100);
 	for(uint i=0; i< 32768; i++) {
 		check_transfer(sock[0], sock[1]);
-		check_transfer(sock[1], sock[0]);		
+		check_transfer(sock[1], sock[0]);
 	}
 
 	return 0;
@@ -2262,7 +2262,7 @@ TEST_SUITE(socket_tests,
 	&test_socket_constructor_many_per_port,
 	&test_socket_constructor_out_of_fids,
 	&test_socket_constructor_illegal_port,
-	
+
 	&test_listen_success,
 	&test_listen_fails_on_bad_fid,
 	&test_listen_fails_on_NOPORT,
@@ -2314,7 +2314,7 @@ unsigned int timestamp=0;
 
 unsigned int get_timestamp()
 {
-	return __atomic_fetch_add(&timestamp, 1, __ATOMIC_SEQ_CST);	
+	return __atomic_fetch_add(&timestamp, 1, __ATOMIC_SEQ_CST);
 }
 
 
@@ -2328,7 +2328,7 @@ BOOT_TEST(test_multitask,
 		unsigned int f = fibo(38);
 		tschild = get_timestamp();
 		return f>10;
-	}	
+	}
 
 	Exec(child, 0, NULL);
 	unsigned int ts = get_timestamp();
@@ -2433,7 +2433,7 @@ BARE_TEST(test_parallelism,
 			boot(ncores, 0, run_twice, 0, NULL);
 			if(I==0)
 				minTrun = Trun;
-			else 
+			else
 				if(Trun < minTrun) minTrun = Trun;
 		}
 		return minTrun;
@@ -2448,8 +2448,8 @@ BARE_TEST(test_parallelism,
 	double T2 = run_times(10, 2);
 
 	MSG("1-core: %f   2-core: %f\n", T1, T2);
-	ASSERT_MSG( fabs(T1/T2  - 2.0) < 0.4, 
-		"Runtimes did not decrease enough. one core: %f sec    two cores: %f sec\n", 
+	ASSERT_MSG( fabs(T1/T2  - 2.0) < 0.4,
+		"Runtimes did not decrease enough. one core: %f sec    two cores: %f sec\n",
 		T1, T2);
 }
 
@@ -2566,7 +2566,7 @@ BOOT_TEST(test_term_input_driver_interrupt,
 		for(int i=0; i< nioproc; i++)
 			ASSERT(Exec(input_char, 0, NULL)!=NOPROC);
 
-		/* If the readers are polling as the compute task runs, 
+		/* If the readers are polling as the compute task runs,
 		   this will take a long time! */
 		run_times(10);
 
@@ -2585,7 +2585,7 @@ BOOT_TEST(test_term_input_driver_interrupt,
 	ASSERT(fid!=NOFILE);
 	if(fid!=0) {
 		ASSERT(Dup2(fid,0)==0);
-		ASSERT(Close(fid)==0);		
+		ASSERT(Close(fid)==0);
 	}
 
 	run_with_io(1000);
@@ -2652,26 +2652,205 @@ TEST_SUITE(all_tests,
  *   ./validate_api user_tests
  ****************************************************************************/
 
+struct openinfo_sync {
+	Mutex mx;
+	CondVar started_cv;
+	CondVar release_cv;
+	int started;
+	int release;
+};
 
-BARE_TEST(dummy_user_test,
-	"A dummy test, feel free to edit it and copy it as needed."
-	)
+static int openinfo_active_child(int argl, void* args)
 {
-	ASSERT(1+1==2);
+	int label_len = (int)strlen("worker_arg") + 1;
+	assert(argl == label_len + (int)sizeof(struct openinfo_sync*));
+	struct openinfo_sync* sync = *(struct openinfo_sync**)((char*)args + label_len);
+
+	Mutex_Lock(&sync->mx);
+	sync->started = 1;
+	Cond_Signal(&sync->started_cv);
+	while (!sync->release)
+		Cond_Wait(&sync->mx, &sync->release_cv);
+	Mutex_Unlock(&sync->mx);
+
+	return 0;
 }
 
+static int openinfo_zombie_child(int argl, void* args)
+{
+	return 7;
+}
 
-TEST_SUITE(user_tests, 
+BOOT_TEST(test_openinfo_active_and_zombie,
+	"Test that OpenInfo reports active and zombie processes with accurate fields."
+	)
+{
+	struct openinfo_sync sync = {
+		.mx = MUTEX_INIT,
+		.started_cv = COND_INIT,
+		.release_cv = COND_INIT,
+		.started = 0,
+		.release = 0
+	};
+
+	const char* label = "worker_arg";
+	int label_len = (int)strlen(label) + 1;
+	int payload_len = label_len + (int)sizeof(struct openinfo_sync*);
+	char payload[payload_len];
+	memcpy(payload, label, label_len);
+	struct openinfo_sync* sync_ptr = &sync;
+	memcpy(payload + label_len, &sync_ptr, sizeof(sync_ptr));
+
+	/* Spawn an active child and wait until it is running */
+	Pid_t active_pid = Exec(openinfo_active_child, payload_len, payload);
+	ASSERT(active_pid != NOPROC);
+
+	Mutex_Lock(&sync.mx);
+	while (!sync.started)
+		Cond_Wait(&sync.mx, &sync.started_cv);
+	Mutex_Unlock(&sync.mx);
+
+        /* Spawn a second child that exits immediately and remains a zombie */
+	Pid_t zombie_pid = Exec(openinfo_zombie_child, 0, NULL);
+	ASSERT(zombie_pid != NOPROC);
+
+	/* Yield the CPU briefly so zombie_pid runs and exits even on 1 core */
+	Mutex zmx = MUTEX_INIT;
+	CondVar zcv = COND_INIT;
+	Mutex_Lock(&zmx);
+	Cond_TimedWait(&zmx, &zcv, 50);
+	Mutex_Unlock(&zmx);
+
+	Fid_t fd = OpenInfo();
+	ASSERT(fd != NOFILE);
+
+	int found_init = 0, found_active = 0, found_zombie = 0;
+	procinfo info;
+	int rc;
+	while ((rc = Read(fd, (char*)&info, sizeof(procinfo))) > 0) {
+		ASSERT(rc == sizeof(procinfo));
+		if (info.pid == 1) {
+			found_init = 1;
+			ASSERT(info.alive == 1);
+			ASSERT(info.ppid == NOPROC);
+		} else if (info.pid == active_pid) {
+			found_active = 1;
+			ASSERT(info.alive == 1);
+			ASSERT(info.ppid == GetPid());
+			ASSERT(info.thread_count >= 1);
+			ASSERT(info.main_task == openinfo_active_child);
+			ASSERT(info.argl == payload_len);
+			ASSERT(strcmp(info.args, label) == 0);
+		} else if (info.pid == zombie_pid) {
+			found_zombie = 1;
+			ASSERT(info.alive == 0);
+			ASSERT(info.ppid == GetPid());
+			ASSERT(info.main_task == openinfo_zombie_child);
+		}
+	}
+	ASSERT(rc == 0);
+	ASSERT(found_init && found_active && found_zombie);
+	ASSERT(Close(fd) == 0);
+
+	/* Release active child and reap both children */
+	Mutex_Lock(&sync.mx);
+	sync.release = 1;
+	Cond_Broadcast(&sync.release_cv);
+	Mutex_Unlock(&sync.mx);
+
+	ASSERT(WaitChild(active_pid, NULL) == active_pid);
+	ASSERT(WaitChild(zombie_pid, NULL) == zombie_pid);
+	return 0;
+}
+
+BOOT_TEST(test_openinfo_partial_reads,
+	"Test that OpenInfo handles partial/multi-call reads with small buffer sizes."
+	)
+{
+	/* Reference pass: read full procinfo structs */
+	Fid_t fd_full = OpenInfo();
+	ASSERT(fd_full != NOFILE);
+	procinfo expected[32];
+	int count = 0;
+	while (count < 32 && Read(fd_full, (char*)&expected[count], sizeof(procinfo)) == sizeof(procinfo)) {
+		count++;
+	}
+	ASSERT(count >= 2);
+	ASSERT(Close(fd_full) == 0);
+
+	/* Chunked pass: read 7 bytes at a time across struct boundaries */
+	Fid_t fd_chunk = OpenInfo();
+	ASSERT(fd_chunk != NOFILE);
+
+	char raw[32 * sizeof(procinfo)];
+	size_t total = 0;
+	int rc;
+	while (total < sizeof(raw)) {
+		size_t req = (sizeof(raw) - total < 7) ? (sizeof(raw) - total) : 7;
+		rc = Read(fd_chunk, raw + total, req);
+		if (rc == 0)
+			break;
+		ASSERT(rc > 0);
+		total += (size_t)rc;
+	}
+
+	ASSERT(total == (size_t)count * sizeof(procinfo));
+	ASSERT(memcmp(raw, expected, total) == 0);
+	ASSERT(Close(fd_chunk) == 0);
+	return 0;
+}
+
+BOOT_TEST(test_openinfo_write_and_cleanup,
+	"Test that Write fails on OpenInfo streams and Close cleans up properly."
+	)
+{
+	Fid_t fd = OpenInfo();
+	ASSERT(fd != NOFILE);
+
+	char dummy[16] = {0};
+	ASSERT(Write(fd, dummy, sizeof(dummy)) == -1);
+	ASSERT(Close(fd) == 0);
+	ASSERT(Read(fd, dummy, sizeof(dummy)) == -1);
+	return 0;
+}
+
+BOOT_TEST(test_openinfo_exhausted_fids,
+	"Test that OpenInfo returns NOFILE when process file descriptors are exhausted."
+	)
+{
+	Fid_t fids[MAX_FILEID];
+	int opened = 0;
+
+	while (opened < MAX_FILEID) {
+		Fid_t f = OpenInfo();
+		if (f == NOFILE)
+			break;
+		fids[opened++] = f;
+	}
+	ASSERT(opened > 0);
+	ASSERT(OpenInfo() == NOFILE);
+
+	for (int i = 0; i < opened; i++) {
+		ASSERT(Close(fids[i]) == 0);
+	}
+
+	/* After closing all descriptors, OpenInfo must succeed again */
+	Fid_t fresh = OpenInfo();
+	ASSERT(fresh != NOFILE);
+	ASSERT(Close(fresh) == 0);
+	return 0;
+}
+
+TEST_SUITE(user_tests,
 	"These are tests defined by the user."
 	)
 {
-	&dummy_user_test,
+	&test_openinfo_active_and_zombie,
+	&test_openinfo_partial_reads,
+	&test_openinfo_write_and_cleanup,
+	&test_openinfo_exhausted_fids,
 	NULL
 };
-
-
-
-
 
 int main(int argc, char** argv)
 {
@@ -2679,6 +2858,3 @@ int main(int argc, char** argv)
 	register_test(&user_tests);
 	return run_program(argc, argv, &all_tests);
 }
-
-
-
