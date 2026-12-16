@@ -141,11 +141,56 @@ typedef struct pipe_control_block {
         char BUFFER[PIPE_BUFFER_SIZE];
 } pipe_cb;
 
+/* Pipe functions implemented in kernel_pipe.c */
 pipe_cb* pipe_cb_create(FCB *reader, FCB *writer);
 int pipe_write(void* pipecb_t, const char *buf, unsigned int n);
 int pipe_read(void* pipecb_t, char *buf, unsigned int n);
 int pipe_writer_close(void* _pipecb);
 int pipe_reader_close(void* _pipecb);
+
+/* Socket types & structures */
+typedef enum {
+        SOCKET_LISTENER,
+        SOCKET_UNBOUND,
+        SOCKET_PEER
+} socket_type;
+
+typedef struct socket_control_block socket_cb;
+
+typedef struct {
+  rlnode queue;
+  CondVar req_available;
+} listener_socket;
+
+typedef struct {
+  rlnode unbound_socket;
+} unbound_socket;
+
+typedef struct {
+  socket_cb* peer;
+  pipe_cb* write_pipe;
+  pipe_cb* read_pipe;
+} peer_socket;
+
+struct socket_control_block {
+  uint refcount;
+  FCB* fcb;
+  socket_type type;
+  port_t port;
+  union {
+    listener_socket listener_s;
+    unbound_socket unbound_s;
+    peer_socket peer_s;
+  };
+};
+
+typedef struct {
+  int admitted;
+  socket_cb* peer;
+  CondVar connected_cv;
+  rlnode queue_node;
+} connection_request;
+
 /** @} */
 
 #endif
