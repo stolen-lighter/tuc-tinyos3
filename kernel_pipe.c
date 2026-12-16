@@ -1,9 +1,109 @@
-
 #include "tinyos.h"
+#include "kernel_streams.h"
+#include "kernel_cc.h"
+#include <stdlib.h>
 
+pipe_cb* pipe_cb_create(FCB *reader, FCB *writer)
+{
+  pipe_cb* pcb = (pipe_cb*)malloc(sizeof(pipe_cb));
+  if (pcb == NULL) return NULL;
+
+  pcb->reader = reader;
+  pcb->writer = writer;
+  pcb->has_space = COND_INIT;
+  pcb->has_data = COND_INIT;
+  pcb->w_position = 0;
+  pcb->r_position = 0;
+  pcb->size = 0;
+
+  return pcb;
+}
+
+int pipe_write(void* pipecb_t, const char *buf, unsigned int n)
+{
+  pipe_cb* pcb = (pipe_cb*)pipecb_t;
+  if (pcb == NULL || pcb->writer == NULL || buf == NULL)
+    return -1;
+
+  /* Read end is closed: writes fail immediately */
+  if (pcb->reader == NULL)
+    return -1;
+
+  if (n == 0)
+    return 0;
+
+  /* Atomic write guarantee when n <= PIPE_BUFFER_SIZE */
+  if (n <= PIPE_BUFFER_SIZE) {
+    while ((PIPE_BUFFER_SIZE - pcb->size) < (int)n && pcb->reader != NULL) {
+      kernel_wait(&pcb->has_space, SCHED_PIPE);
+    }
+
+    if (pcb->reader == NULL)
+      return -1;
+
+    for (unsigned int i = 0; i < n; i++) {
+      pcb->BUFFER[pcb->w_position] = buf[i];
+      pcb->w_position = (pcb->w_position + 1) % PIPE_BUFFER_SIZE;
+      pcb->size++;
+    }
+
+    kernel_broadcast(&pcb->has_data);
+    return (int)n;
+  }
+
+  /* Non-atomic chunked write when n > PIPE_BUFFER_SIZE */
+  unsigned int written = 0;
+  while (written < n) {
+    while (pcb->size == PIPE_BUFFER_SIZE && pcb->reader != NULL) {
+      kernel_wait(&pcb->has_space, SCHED_PIPE);
+    }
+
+    if (pcb->reader == NULL)
+      return (written > 0) ? (int)written : -1;
+
+    while (pcb->size < PIPE_BUFFER_SIZE && written < n) {
+      pcb->BUFFER[pcb->w_position] = buf[written++];
+      pcb->w_position = (pcb->w_position + 1) % PIPE_BUFFER_SIZE;
+      pcb->size++;
+    }
+
+    kernel_broadcast(&pcb->has_data);
+  }
+
+  return (int)written;
+}
+
+int pipe_read(void* pipecb_t, char *buf, unsigned int n)
+{
+  pipe_cb* pcb = (pipe_cb*)pipecb_t;
+  if (pcb == NULL || pcb->reader == NULL || buf == NULL)
+    return -1;
+
+  if (n == 0)
+    return 0;
+
+  /* Wait while buffer is empty and writer end is still open */
+  while (pcb->size == 0 && pcb->writer != NULL) {
+    kernel_wait(&pcb->has_data, SCHED_PIPE);
+  }
+
+  /* Buffer is empty and writer is closed -> EOF */
+  if (pcb->size == 0 && pcb->writer == NULL)
+    return 0;
+
+  /* Consume available bytes up to n (returns at least 1 byte without blocking for more) */
+  unsigned int bytes_read = 0;
+  while (pcb->size > 0 && bytes_read < n) {
+    buf[bytes_read++] = pcb->BUFFER[pcb->r_position];
+    pcb->r_position = (pcb->r_position + 1) % PIPE_BUFFER_SIZE;
+    pcb->size--;
+  }
+
+  kernel_broadcast(&pcb->has_space);
+  return (int)bytes_read;
+}
 
 int sys_Pipe(pipe_t* pipe)
 {
-	return -1;
+  return -1;
 }
-

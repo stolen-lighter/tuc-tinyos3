@@ -3,6 +3,7 @@
 
 #include "tinyos.h"
 #include "kernel_dev.h"
+#include "kernel_cc.h"
 
 /**
 	@file kernel_streams.h
@@ -48,7 +49,7 @@ typedef struct file_control_block
 
 
 
-/** 
+/**
   @brief Initialization for files and streams.
 
   This function is called at kernel startup.
@@ -57,7 +58,7 @@ void initialize_files();
 
 
 /**
-	@brief Increase the reference count of an fcb 
+	@brief Increase the reference count of an fcb
 
 	@param fcb the fcb whose reference count will be increased
 */
@@ -67,9 +68,9 @@ void FCB_incref(FCB* fcb);
 /**
 	@brief Decrease the reference count of the fcb.
 
-	If the reference count drops to 0, release the FCB, calling the 
+	If the reference count drops to 0, release the FCB, calling the
 	Close method and returning its return value.
-	If the reference count is still >0, return 0. 
+	If the reference count is still >0, return 0.
 
 	@param fcb  the fcb whose reference count is decreased
 	@returns if the reference count is still >0, return 0, else return the value returned by the
@@ -100,11 +101,11 @@ int FCB_reserve(size_t num, Fid_t *fid, FCB** fcb);
 
 /** @brief Release a number of FCBs and corresponding fids.
 
-   Given an array of fids of size @ num, this function will 
+   Given an array of fids of size @ num, this function will
    return the fids to the free pool of the current process and
    release the corresponding FCBs.
 
-   This is the opposite of operation @ref FCB_reserve. 
+   This is the opposite of operation @ref FCB_reserve.
    Note that this is very different from closing open fids.
    No I/O operation is performed by this function.
 
@@ -127,7 +128,24 @@ void FCB_unreserve(size_t num, Fid_t *fid, FCB** fcb);
  */
 FCB* get_fcb(Fid_t fid);
 
+#define PIPE_BUFFER_SIZE 16384
 
+typedef struct pipe_control_block {
+        FCB *reader;
+        FCB *writer;
+
+        CondVar has_space;
+        CondVar has_data;
+        int w_position, r_position;
+        int size;
+        char BUFFER[PIPE_BUFFER_SIZE];
+} pipe_cb;
+
+pipe_cb* pipe_cb_create(FCB *reader, FCB *writer);
+int pipe_write(void* pipecb_t, const char *buf, unsigned int n);
+int pipe_read(void* pipecb_t, char *buf, unsigned int n);
+int pipe_writer_close(void* _pipecb);
+int pipe_reader_close(void* _pipecb);
 /** @} */
 
 #endif
