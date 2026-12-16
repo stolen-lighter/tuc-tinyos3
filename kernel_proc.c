@@ -1,4 +1,4 @@
-
+#include <string.h>
 #include <assert.h>
 #include <stdlib.h>
 #include "kernel_cc.h"
@@ -6,7 +6,7 @@
 #include "kernel_streams.h"
 
 
-/* 
+/*
  The process table and related system calls:
  - Exec
  - Exit
@@ -194,7 +194,7 @@ Pid_t sys_Exec(Task call, int argl, void* args)
   if(newproc == NULL) goto finish;  /* We have run out of PIDs! */
 
   if(get_pid(newproc)<=1) {
-    /* Processes with pid<=1 (the scheduler and the init process) 
+    /* Processes with pid<=1 (the scheduler and the init process)
        are parentless and are treated specially. */
     newproc->parent = NULL;
   }
@@ -228,7 +228,7 @@ Pid_t sys_Exec(Task call, int argl, void* args)
   else
     newproc->args=NULL;
 
-  /* 
+  /*
     Create and wake up the thread for the main function. This must be the last thing
     we do, because once we wakeup the new thread it may run! so we need to have finished
     the initialization of the PCB.
@@ -294,9 +294,9 @@ static Pid_t wait_for_specific_child(Pid_t cpid, int* status)
   /* Ok, child is a legal child of mine. Wait for it to exit. */
   while(child->pstate == ALIVE)
     kernel_wait(& parent->child_exit, SCHED_USER);
-  
+
   cleanup_zombie(child, status);
-  
+
 finish:
   return cpid;
 }
@@ -317,7 +317,7 @@ static Pid_t wait_for_any_child(int* status)
     has_exited = ! is_rlist_empty(& parent->exited_list);
     if( has_exited ) break;
 
-    kernel_wait(& parent->child_exit, SCHED_USER);    
+    kernel_wait(& parent->child_exit, SCHED_USER);
   }
 
   if(no_children)
@@ -355,10 +355,88 @@ void sys_Exit(int exitval)
         sys_ThreadExit(exitval);
 }
 
+static file_ops procinfo_ops = {
+  .Open = NULL,
+  .Read = procinfo_read,
+  .Write = NULL,
+  .Close = procinfo_close
+};
 
+int procinfo_read(void* picb_t, char* buf, unsigned int size)
+{
+  procinfo_cb* cb = (procinfo_cb*)picb_t;
+  if (cb == NULL || buf == NULL)
+    return -1;
+
+  if (size == 0)
+    return 0;
+
+  /* Load the next non-FREE PCB when starting a new procinfo record */
+  if (cb->offset == 0) {
+    while (cb->cursor < MAX_PROC && PT[cb->cursor].pstate == FREE) {
+      cb->cursor++;
+    }
+
+    if (cb->cursor >= MAX_PROC)
+      return 0; /* EOF: all PT entries scanned */
+
+    PCB* pcb = &PT[cb->cursor];
+    cb->info.pid = cb->cursor;
+    cb->info.ppid = get_pid(pcb->parent);
+    cb->info.alive = (pcb->pstate == ALIVE) ? 1 : 0;
+    cb->info.thread_count = pcb->thread_count;
+    cb->info.main_task = pcb->main_task;
+    cb->info.argl = pcb->argl;
+
+    memset(cb->info.args, 0, PROCINFO_MAX_ARGS_SIZE);
+    if (pcb->args != NULL && pcb->argl > 0) {
+      size_t copy_len = (pcb->argl < PROCINFO_MAX_ARGS_SIZE)
+                          ? (size_t)pcb->argl
+                          : PROCINFO_MAX_ARGS_SIZE;
+      memcpy(cb->info.args, pcb->args, copy_len);
+    }
+
+    cb->cursor++;
+  }
+
+  /* Copy up to size bytes from the current procinfo record */
+  size_t remaining = sizeof(procinfo) - cb->offset;
+  size_t to_copy = (size < remaining) ? (size_t)size : remaining;
+
+  memcpy(buf, ((char*)&cb->info) + cb->offset, to_copy);
+  cb->offset = (cb->offset + to_copy) % sizeof(procinfo);
+
+  return (int)to_copy;
+}
+
+int procinfo_close(void* picb_t)
+{
+  if (picb_t == NULL)
+    return -1;
+
+  free(picb_t);
+  return 0;
+}
 
 Fid_t sys_OpenInfo()
 {
-	return NOFILE;
-}
+  Fid_t fid;
+  FCB* fcb;
 
+  if (!FCB_reserve(1, &fid, &fcb))
+    return NOFILE;
+
+  procinfo_cb* cb = (procinfo_cb*)malloc(sizeof(procinfo_cb));
+  if (cb == NULL) {
+    FCB_unreserve(1, &fid, &fcb);
+    return NOFILE;
+  }
+
+  cb->cursor = 0;
+  cb->offset = 0;
+
+  fcb->streamobj = cb;
+  fcb->streamfunc = &procinfo_ops;
+
+  return fid;
+}
