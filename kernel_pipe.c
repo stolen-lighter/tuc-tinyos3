@@ -103,7 +103,77 @@ int pipe_read(void* pipecb_t, char *buf, unsigned int n)
   return (int)bytes_read;
 }
 
+static file_ops reader_file_ops = {
+  .Open = NULL,
+  .Read = pipe_read,
+  .Write = NULL,
+  .Close = pipe_reader_close
+};
+
+static file_ops writer_file_ops = {
+  .Open = NULL,
+  .Read = NULL,
+  .Write = pipe_write,
+  .Close = pipe_writer_close
+};
+
 int sys_Pipe(pipe_t* pipe)
 {
-  return -1;
+  if (pipe == NULL)
+    return -1;
+
+  Fid_t fid[2];
+  FCB* fcb[2];
+
+  if (!FCB_reserve(2, fid, fcb))
+    return -1;
+
+  pipe_cb* pcb = pipe_cb_create(fcb[0], fcb[1]);
+  if (pcb == NULL) {
+    FCB_unreserve(2, fid, fcb);
+    return -1;
+  }
+
+  fcb[0]->streamobj = pcb;
+  fcb[0]->streamfunc = &reader_file_ops;
+
+  fcb[1]->streamobj = pcb;
+  fcb[1]->streamfunc = &writer_file_ops;
+
+  pipe->read = fid[0];
+  pipe->write = fid[1];
+
+  return 0;
+}
+
+int pipe_reader_close(void* _pipecb)
+{
+  pipe_cb* pcb = (pipe_cb*)_pipecb;
+  if (pcb == NULL)
+    return -1;
+
+  pcb->reader = NULL;
+  kernel_broadcast(&pcb->has_space);
+
+  if (pcb->writer == NULL) {
+    free(pcb);
+  }
+
+  return 0;
+}
+
+int pipe_writer_close(void* _pipecb)
+{
+  pipe_cb* pcb = (pipe_cb*)_pipecb;
+  if (pcb == NULL)
+    return -1;
+
+  pcb->writer = NULL;
+  kernel_broadcast(&pcb->has_data);
+
+  if (pcb->reader == NULL) {
+    free(pcb);
+  }
+
+  return 0;
 }
