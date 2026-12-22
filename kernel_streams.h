@@ -138,6 +138,7 @@ typedef struct pipe_control_block {
         CondVar has_data;
         int w_position, r_position;
         int size;
+        unsigned int active_io;
         char BUFFER[PIPE_BUFFER_SIZE];
 } pipe_cb;
 
@@ -156,15 +157,12 @@ typedef enum {
 } socket_type;
 
 typedef struct socket_control_block socket_cb;
+typedef struct connection_request connection_request;
 
 typedef struct {
   rlnode queue;
   CondVar req_available;
 } listener_socket;
-
-typedef struct {
-  rlnode unbound_socket;
-} unbound_socket;
 
 typedef struct {
   socket_cb* peer;
@@ -179,17 +177,23 @@ struct socket_control_block {
   port_t port;
   union {
     listener_socket listener_s;
-    unbound_socket unbound_s;
+    connection_request* pending;
     peer_socket peer_s;
   };
 };
 
-typedef struct {
-  int admitted;
+typedef enum {
+  CONNECTION_PENDING,
+  CONNECTION_ACCEPTED,
+  CONNECTION_REJECTED
+} connection_status;
+
+struct connection_request {
+  connection_status status;
   socket_cb* peer;
   CondVar connected_cv;
   rlnode queue_node;
-} connection_request;
+};
 
 /** @} */
 

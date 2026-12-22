@@ -35,6 +35,13 @@ static void socket_decref(socket_cb* scb)
   }
 }
 
+static void finish_request(connection_request* req, connection_status status)
+{
+  rlist_remove(&req->queue_node);
+  req->status = status;
+  kernel_signal(&req->connected_cv);
+}
+
 Fid_t sys_Socket(port_t port)
 {
   if (port < NOPORT || port > MAX_PORT)
@@ -55,7 +62,7 @@ Fid_t sys_Socket(port_t port)
   scb->fcb = fcb;
   scb->type = SOCKET_UNBOUND;
   scb->port = port;
-  rlnode_init(&scb->unbound_s.unbound_socket, scb);
+  scb->pending = NULL;
 
   fcb->streamobj = scb;
   fcb->streamfunc = &socket_file_ops;
@@ -70,7 +77,8 @@ int sys_Listen(Fid_t sock)
     return -1;
 
   /* Must be unbound, bound to a legal non-zero port, and port must be free */
-  if (scb->type != SOCKET_UNBOUND || scb->port == NOPORT || PORT_MAP[scb->port] != NULL)
+  if (scb->type != SOCKET_UNBOUND || scb->pending != NULL ||
+      scb->port == NOPORT || PORT_MAP[scb->port] != NULL)
     return -1;
 
   PORT_MAP[scb->port] = scb;
@@ -100,14 +108,12 @@ Fid_t sys_Accept(Fid_t lsock)
     return NOFILE;
   }
 
-  /* Pop first connection request */
-  rlnode* req_node = rlist_pop_front(&lscb->listener_s.queue);
-  connection_request* req = (connection_request*)req_node->obj;
+  connection_request* req = lscb->listener_s.queue.next->obj;
 
   /* Create server-side peer socket */
   Fid_t new_fid = sys_Socket(NOPORT);
   if (new_fid == NOFILE) {
-    kernel_signal(&req->connected_cv);
+    finish_request(req, CONNECTION_REJECTED);
     socket_decref(lscb);
     return NOFILE;
   }
@@ -122,7 +128,7 @@ Fid_t sys_Accept(Fid_t lsock)
     free(p1);
     free(p2);
     sys_Close(new_fid);
-    kernel_signal(&req->connected_cv);
+    finish_request(req, CONNECTION_REJECTED);
     socket_decref(lscb);
     return NOFILE;
   }
@@ -139,8 +145,7 @@ Fid_t sys_Accept(Fid_t lsock)
   peer2->peer_s.read_pipe = p1;
 
   /* Admit request and wake Connect() */
-  req->admitted = 1;
-  kernel_signal(&req->connected_cv);
+  finish_request(req, CONNECTION_ACCEPTED);
 
   socket_decref(lscb);
   return new_fid;
@@ -149,7 +154,7 @@ Fid_t sys_Accept(Fid_t lsock)
 int sys_Connect(Fid_t sock, port_t port, timeout_t timeout)
 {
   socket_cb* scb = get_socket_cb(sock);
-  if (scb == NULL || scb->type != SOCKET_UNBOUND)
+  if (scb == NULL || scb->type != SOCKET_UNBOUND || scb->pending != NULL)
     return -1;
 
   if (port <= NOPORT || port > MAX_PORT)
@@ -162,29 +167,29 @@ int sys_Connect(Fid_t sock, port_t port, timeout_t timeout)
   scb->refcount++;
 
   connection_request req;
-  req.admitted = 0;
+  req.status = CONNECTION_PENDING;
   req.peer = scb;
   req.connected_cv = COND_INIT;
   rlnode_init(&req.queue_node, &req);
+  scb->pending = &req;
 
   /* Enqueue onto listener and wake Accept() */
   rlist_push_back(&listener->listener_s.queue, &req.queue_node);
   kernel_broadcast(&listener->listener_s.req_available);
 
   /* Block until admitted, listener closes, or timeout expires */
-  while (req.admitted == 0 && PORT_MAP[port] == listener) {
+  while (req.status == CONNECTION_PENDING) {
     if (kernel_timedwait(&req.connected_cv, SCHED_PIPE, timeout) == 0)
       break;
   }
 
-  if (req.admitted == 0) {
+  if (req.status == CONNECTION_PENDING)
     rlist_remove(&req.queue_node);
-    socket_decref(scb);
-    return -1;
-  }
+  if (scb->type == SOCKET_UNBOUND)
+    scb->pending = NULL;
 
   socket_decref(scb);
-  return 0;
+  return req.status == CONNECTION_ACCEPTED ? 0 : -1;
 }
 
 int sys_ShutDown(Fid_t sock, shutdown_mode how)
@@ -251,10 +256,12 @@ static int socket_close(void* sockcb_t)
     /* Wake all threads blocked in Accept() or Connect() on this listener */
     kernel_broadcast(&scb->listener_s.req_available);
     while (!is_rlist_empty(&scb->listener_s.queue)) {
-      rlnode* node = rlist_pop_front(&scb->listener_s.queue);
-      connection_request* req = (connection_request*)node->obj;
-      kernel_signal(&req->connected_cv);
+      connection_request* req = scb->listener_s.queue.next->obj;
+      finish_request(req, CONNECTION_REJECTED);
     }
+  } else if (scb->type == SOCKET_UNBOUND) {
+    if (scb->pending != NULL && scb->pending->status == CONNECTION_PENDING)
+      finish_request(scb->pending, CONNECTION_REJECTED);
   } else if (scb->type == SOCKET_PEER) {
     if (scb->peer_s.read_pipe != NULL) {
       pipe_reader_close(scb->peer_s.read_pipe);

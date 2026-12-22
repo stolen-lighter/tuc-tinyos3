@@ -163,7 +163,7 @@ void sys_ThreadExit(int exitval)
         assert(is_rlist_empty(&curproc->children_list));
         assert(is_rlist_empty(&curproc->exited_list));
 
-        if (curproc->args) {
+        if (get_pid(curproc) == 1) {
             free(curproc->args);
             curproc->args = NULL;
         }

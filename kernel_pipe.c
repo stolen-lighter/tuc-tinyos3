@@ -15,16 +15,19 @@ pipe_cb* pipe_cb_create(FCB *reader, FCB *writer)
   pcb->w_position = 0;
   pcb->r_position = 0;
   pcb->size = 0;
+  pcb->active_io = 0;
 
   return pcb;
 }
 
-int pipe_write(void* pipecb_t, const char *buf, unsigned int n)
+static void pipe_release_if_closed(pipe_cb* pcb)
 {
-  pipe_cb* pcb = (pipe_cb*)pipecb_t;
-  if (pcb == NULL || pcb->writer == NULL || buf == NULL)
-    return -1;
+  if (pcb->reader == NULL && pcb->writer == NULL && pcb->active_io == 0)
+    free(pcb);
+}
 
+static int write_to_pipe(pipe_cb* pcb, const char *buf, unsigned int n)
+{
   /* Read end is closed: writes fail immediately */
   if (pcb->reader == NULL)
     return -1;
@@ -34,11 +37,12 @@ int pipe_write(void* pipecb_t, const char *buf, unsigned int n)
 
   /* Atomic write guarantee when n <= PIPE_BUFFER_SIZE */
   if (n <= PIPE_BUFFER_SIZE) {
-    while ((PIPE_BUFFER_SIZE - pcb->size) < (int)n && pcb->reader != NULL) {
+    while ((PIPE_BUFFER_SIZE - pcb->size) < (int)n &&
+           pcb->reader != NULL && pcb->writer != NULL) {
       kernel_wait(&pcb->has_space, SCHED_PIPE);
     }
 
-    if (pcb->reader == NULL)
+    if (pcb->reader == NULL || pcb->writer == NULL)
       return -1;
 
     for (unsigned int i = 0; i < n; i++) {
@@ -54,11 +58,12 @@ int pipe_write(void* pipecb_t, const char *buf, unsigned int n)
   /* Non-atomic chunked write when n > PIPE_BUFFER_SIZE */
   unsigned int written = 0;
   while (written < n) {
-    while (pcb->size == PIPE_BUFFER_SIZE && pcb->reader != NULL) {
+    while (pcb->size == PIPE_BUFFER_SIZE &&
+           pcb->reader != NULL && pcb->writer != NULL) {
       kernel_wait(&pcb->has_space, SCHED_PIPE);
     }
 
-    if (pcb->reader == NULL)
+    if (pcb->reader == NULL || pcb->writer == NULL)
       return (written > 0) ? (int)written : -1;
 
     while (pcb->size < PIPE_BUFFER_SIZE && written < n) {
@@ -73,19 +78,31 @@ int pipe_write(void* pipecb_t, const char *buf, unsigned int n)
   return (int)written;
 }
 
-int pipe_read(void* pipecb_t, char *buf, unsigned int n)
+int pipe_write(void* pipecb_t, const char *buf, unsigned int n)
 {
   pipe_cb* pcb = (pipe_cb*)pipecb_t;
-  if (pcb == NULL || pcb->reader == NULL || buf == NULL)
+  if (pcb == NULL || pcb->writer == NULL || buf == NULL)
     return -1;
 
+  pcb->active_io++;
+  int count = write_to_pipe(pcb, buf, n);
+  pcb->active_io--;
+  pipe_release_if_closed(pcb);
+  return count;
+}
+
+static int read_from_pipe(pipe_cb* pcb, char *buf, unsigned int n)
+{
   if (n == 0)
     return 0;
 
   /* Wait while buffer is empty and writer end is still open */
-  while (pcb->size == 0 && pcb->writer != NULL) {
+  while (pcb->size == 0 && pcb->writer != NULL && pcb->reader != NULL) {
     kernel_wait(&pcb->has_data, SCHED_PIPE);
   }
+
+  if (pcb->reader == NULL)
+    return -1;
 
   /* Buffer is empty and writer is closed -> EOF */
   if (pcb->size == 0 && pcb->writer == NULL)
@@ -101,6 +118,19 @@ int pipe_read(void* pipecb_t, char *buf, unsigned int n)
 
   kernel_broadcast(&pcb->has_space);
   return (int)bytes_read;
+}
+
+int pipe_read(void* pipecb_t, char *buf, unsigned int n)
+{
+  pipe_cb* pcb = (pipe_cb*)pipecb_t;
+  if (pcb == NULL || pcb->reader == NULL || buf == NULL)
+    return -1;
+
+  pcb->active_io++;
+  int count = read_from_pipe(pcb, buf, n);
+  pcb->active_io--;
+  pipe_release_if_closed(pcb);
+  return count;
 }
 
 static file_ops reader_file_ops = {
@@ -154,10 +184,8 @@ int pipe_reader_close(void* _pipecb)
 
   pcb->reader = NULL;
   kernel_broadcast(&pcb->has_space);
-
-  if (pcb->writer == NULL) {
-    free(pcb);
-  }
+  kernel_broadcast(&pcb->has_data);
+  pipe_release_if_closed(pcb);
 
   return 0;
 }
@@ -170,10 +198,8 @@ int pipe_writer_close(void* _pipecb)
 
   pcb->writer = NULL;
   kernel_broadcast(&pcb->has_data);
-
-  if (pcb->reader == NULL) {
-    free(pcb);
-  }
+  kernel_broadcast(&pcb->has_space);
+  pipe_release_if_closed(pcb);
 
   return 0;
 }

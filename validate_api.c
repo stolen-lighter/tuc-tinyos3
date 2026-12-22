@@ -1961,8 +1961,8 @@ BOOT_TEST(test_accept_fails_on_exhausted_fid,
 	Pid_t pid = Exec(accept_connection_assert_fail, sizeof(lsock), &lsock);
 	ASSERT(pid!=NOPROC);
 
-	/* Now, if we try a connection we should fail! */
-	ASSERT(Connect(cli, 100, 1000)==-1);
+	/* An explicit rejection must wake Connect even with no timeout. */
+	ASSERT(Connect(cli, 100, (timeout_t)-1)==-1);
 	ASSERT(WaitChild(pid, NULL)==pid);
 	return 0;
 }
@@ -2710,8 +2710,9 @@ BOOT_TEST(test_openinfo_active_and_zombie,
 		Cond_Wait(&sync.mx, &sync.started_cv);
 	Mutex_Unlock(&sync.mx);
 
-        /* Spawn a second child that exits immediately and remains a zombie */
-	Pid_t zombie_pid = Exec(openinfo_zombie_child, 0, NULL);
+	/* Spawn a second child that exits immediately and remains a zombie. */
+	char zombie_args[] = "zombie_arg";
+	Pid_t zombie_pid = Exec(openinfo_zombie_child, sizeof(zombie_args), zombie_args);
 	ASSERT(zombie_pid != NOPROC);
 
 	/* Yield the CPU briefly so zombie_pid runs and exits even on 1 core */
@@ -2746,6 +2747,8 @@ BOOT_TEST(test_openinfo_active_and_zombie,
 			ASSERT(info.alive == 0);
 			ASSERT(info.ppid == GetPid());
 			ASSERT(info.main_task == openinfo_zombie_child);
+			ASSERT(info.argl == sizeof(zombie_args));
+			ASSERT(memcmp(info.args, zombie_args, sizeof(zombie_args)) == 0);
 		}
 	}
 	ASSERT(rc == 0);

@@ -119,7 +119,7 @@ int ParseProcInfo(procinfo* pinfo, Program* prog, int argc, const char** argv )
 		/* We do not recognize the format! */
 		return -1;
 
-	if(pinfo->argl > PROCINFO_MAX_ARGS_SIZE) 
+	if(pinfo->argl < sizeof(Program) || pinfo->argl > PROCINFO_MAX_ARGS_SIZE)
 		/* The full argument is not available */
 		return -1;
 
@@ -127,10 +127,10 @@ int ParseProcInfo(procinfo* pinfo, Program* prog, int argc, const char** argv )
 	void* args = pinfo->args;
 
 	/* unpack the program pointer */
-	if(prog) memcpy(&prog, args, sizeof(prog));
+	if(prog) memcpy(prog, args, sizeof(*prog));
 
-	argl -= sizeof(Program*);
-	args += sizeof(Program*);
+	argl -= sizeof(Program);
+	args += sizeof(Program);
 
 	/* unpack the string vector */
 	size_t N = argscount(argl, args);

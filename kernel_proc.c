@@ -270,6 +270,8 @@ static void cleanup_zombie(PCB* pcb, int* status)
   rlist_remove(& pcb->children_node);
   rlist_remove(& pcb->exited_node);
 
+  free(pcb->args);
+  pcb->args = NULL;
   release_PCB(pcb);
 }
 
